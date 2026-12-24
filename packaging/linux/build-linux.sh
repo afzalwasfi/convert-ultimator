@@ -7,7 +7,7 @@
 # Usage: packaging/linux/build-linux.sh [version]
 #   version defaults to <Version> in Directory.Build.props.
 #
-# Needs: .NET 10 SDK, dpkg-deb, curl or wget, sha256sum.
+# Needs: .NET 10 SDK, dpkg-deb, curl or wget, sha256sum, tar, xz.
 # Set APPIMAGETOOL=/path/to/appimagetool to use a local copy instead of downloading it.
 set -euo pipefail
 umask 022
@@ -103,8 +103,9 @@ fi
 require dpkg-deb "It ships with dpkg on Debian and Ubuntu."
 require sha256sum "It ships with coreutils."
 if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
-    die "curl or wget is required to download appimagetool."
+    die "curl or wget is required to download FFmpeg and appimagetool."
 fi
+require xz "On Debian and Ubuntu it is in the package xz-utils."
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_NOLOGO=1
@@ -171,7 +172,7 @@ installed_size="$(du -sk "$pkg/opt" "$pkg/usr" | awk '{ total += $1 } END { prin
 #     ca-certificates, tzdata.
 #   Avalonia on X11: libx11-6, libice6, libsm6, libfontconfig1 (Avalonia docs) and
 #     libxrandr2, libxext6, libxi6, libxcursor1, libxfixes3 (loaded by Avalonia.X11), libgl1 (GLX).
-#   FFmpeg converts video and audio; LibreOffice is only needed for office files, so it can be left out.
+#   FFmpeg converts video and audio (only the AppImage carries its own copy); LibreOffice is only needed for office files, so it can be left out.
 cat > "$pkg/DEBIAN/control" <<EOF
 Package: $pkg_name
 Version: $deb_version
@@ -205,6 +206,8 @@ install -d -m 0755 \
 
 cp -R "$publish_dir/." "$appdir/usr/lib/$pkg_name/"
 chmod 0755 "$appdir/usr/lib/$pkg_name/$exe_name"
+# An AppImage can't ask the system for FFmpeg as the .deb does. The app looks in this folder first.
+bash "$script_dir/get-ffmpeg.sh" "$appdir/usr/lib/$pkg_name/ffmpeg"
 
 cat > "$appdir/AppRun" <<EOF
 #!/bin/sh

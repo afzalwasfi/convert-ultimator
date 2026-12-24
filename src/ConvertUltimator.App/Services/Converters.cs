@@ -19,7 +19,7 @@ public static class Converters
             new PdfConverter(log),
             new TextConverter(log),
             new LibreOfficeConverter(new ProcessRunner(), log),
-            new FfmpegConverter(new ProcessRunner(), log, new FfmpegSetup()),
+            new FfmpegConverter(new ProcessRunner(), log, new FfmpegFinder()),
         ];
     }
 }
