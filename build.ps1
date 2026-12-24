@@ -288,7 +288,7 @@ try {
     else {
         Write-Step 'Running tests'
         # The media tests use the copy that ships, not one from PATH.
-        $env:CU_TEST_FFMPEG = $FfmpegDir
+        $env:CU_TEST_FFMPEG = Join-Path $FfmpegDir 'bin'
         Invoke-Native $dotnet @('test', '-c', $Configuration) 'dotnet test'
     }
 

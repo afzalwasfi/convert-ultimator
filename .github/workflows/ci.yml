@@ -74,7 +74,7 @@ jobs:
         shell: powershell
         run: |
           ./packaging/windows/get-ffmpeg.ps1 -Destination artifacts/ffmpeg/win-x64
-          "CU_TEST_FFMPEG=$PWD\artifacts\ffmpeg\win-x64" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+          "CU_TEST_FFMPEG=$PWD\artifacts\ffmpeg\win-x64\bin" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       # dotnet test exits non-zero when any test fails, which fails the job.
       - name: Test
