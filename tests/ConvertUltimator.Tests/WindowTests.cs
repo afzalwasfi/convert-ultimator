@@ -383,6 +383,11 @@ public sealed class WindowTests : IDisposable
             Assert.True(Thumbnails.IsSafe(ok, FileFormats.Get(id)), id);
             Assert.Equal(0, ok.Position);
         }
+
+        // Named after another format than it has.
+        Assert.True(Thumbnails.IsSafe(new MemoryStream(small.ToByteArray(MagickFormat.Jpeg)), FileFormats.Get("heic")));
+        png.Position = 0;
+        Assert.False(Thumbnails.IsSafe(png, FileFormats.Get("heic")));
     }
 
     private static uint Crc(byte[] data) => ~data.Aggregate(uint.MaxValue, (crc, b) =>

@@ -338,4 +338,9 @@
   <Style Selector="c|IconView.onband">
     <Setter Property="Foreground" Value="{DynamicResource OnBandBrush}" />
   </Style>
+
+  <!-- The box inside has the focus, so it needs the name too. -->
+  <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+    <Setter Property="AutomationProperties.Name" Value="{Binding $parent[NumericUpDown].(AutomationProperties.Name)}" />
+  </Style>
 </Styles>

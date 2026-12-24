@@ -118,17 +118,20 @@ public sealed class Thumbnails : IDisposable
 
     internal static bool IsSafe(Stream stream, FileFormat format)
     {
-        long pixels;
-        if (format.Id is "heic" or "avif" or "tiff" or "jxl" or "tga")
+        long pixels = 0;
+
+        // By content first: a photo named .heic is quite often a JPG.
+        using (var data = new SKManagedStream(stream))
+        using (var codec = SKCodec.Create(data))
         {
+            pixels = codec is null ? 0 : (long)codec.Info.Width * codec.Info.Height;
+        }
+
+        if (pixels == 0 && format.Id is ("heic" or "avif" or "tiff" or "jxl" or "tga"))
+        {
+            stream.Position = 0;
             var info = new MagickImageInfo(stream, new MagickReadSettings { Format = Kind(format) });
             pixels = (long)info.Width * info.Height;
-        }
-        else
-        {
-            using var data = new SKManagedStream(stream);
-            using var codec = SKCodec.Create(data);
-            pixels = codec is null ? long.MaxValue : (long)codec.Info.Width * codec.Info.Height;
         }
 
         stream.Position = 0;
