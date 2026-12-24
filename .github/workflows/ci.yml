@@ -58,7 +58,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get -q update
-          sudo apt-get -q -y install ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-noto-core > /dev/null
+          sudo apt-get -q -y install ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-core fonts-noto-cjk > /dev/null
 
       # The Windows tests run with the FFmpeg that ships, fetched by the same script as in build.ps1.
       - name: Cache the FFmpeg download (Windows)

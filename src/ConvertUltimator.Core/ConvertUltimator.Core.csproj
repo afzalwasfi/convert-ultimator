@@ -13,8 +13,15 @@
     <!-- PDFtoImage brings a newer SkiaSharp than Avalonia does. Its Linux library has to be the same version, or nothing can be drawn there. -->
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <!-- Letter shaping, mixed directions and fallback fonts for the pages the app draws itself. -->
+    <PackageReference Include="Topten.RichTextKit" Version="0.7.178" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
+  </ItemGroup>
+
+  <!-- Linux doesn't have Calibri, Arial and the like. These have letters of the same widths, so documents keep their lines and pages. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <Content Include="..\..\assets\fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>
