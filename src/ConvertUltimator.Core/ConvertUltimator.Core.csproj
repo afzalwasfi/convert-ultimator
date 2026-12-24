@@ -13,6 +13,8 @@
     <!-- PDFtoImage brings a newer SkiaSharp than Avalonia does. Its Linux library has to be the same version, or nothing can be drawn there. -->
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <!-- Letter shaping, mixed directions and fallback fonts for the pages the app draws itself. -->
+    <PackageReference Include="Topten.RichTextKit" Version="0.7.178" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
   </ItemGroup>

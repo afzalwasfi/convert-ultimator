@@ -1,0 +1,139 @@
+using System.Collections.Concurrent;
+using SkiaSharp;
+
+namespace ConvertUltimator.Core.Converters.Documents.Layout;
+
+/// <summary>Finds the font a document asks for, or the one that takes up the same room when it isn't on this computer.</summary>
+internal static class FontBook
+{
+    public const string Default = "Calibri";
+
+    /// <summary>The first of each list that exists is used. Fonts next to each other have letters of the same width, so lines end where they did.</summary>
+    private static readonly Dictionary<string, string[]> Stand = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Calibri"] = ["Carlito"],
+        ["Calibri Light"] = ["Calibri", "Carlito"],
+        ["Carlito"] = ["Calibri"],
+        ["Cambria"] = ["Caladea"],
+        ["Cambria Math"] = ["Cambria", "Caladea"],
+        ["Caladea"] = ["Cambria"],
+        ["Arial"] = ["Liberation Sans", "Arimo", "Helvetica"],
+        ["Helvetica"] = ["Arial", "Liberation Sans", "Arimo"],
+        ["Liberation Sans"] = ["Arial", "Arimo"],
+        ["Liberation Sans Narrow"] = ["Arial Narrow"],
+        ["Times New Roman"] = ["Liberation Serif", "Tinos"],
+        ["Times"] = ["Times New Roman", "Liberation Serif", "Tinos"],
+        ["Liberation Serif"] = ["Times New Roman", "Tinos"],
+        ["Courier New"] = ["Liberation Mono", "Cousine"],
+        ["Courier"] = ["Courier New", "Liberation Mono", "Cousine"],
+        ["Liberation Mono"] = ["Courier New", "Cousine"],
+        ["Consolas"] = ["Inconsolata", "DejaVu Sans Mono", "Liberation Mono"],
+        ["Aptos"] = ["Segoe UI", "Calibri", "Carlito"],
+        ["Aptos Display"] = ["Aptos", "Segoe UI", "Calibri", "Carlito"],
+        ["Segoe UI"] = ["Selawik", "Open Sans", "Noto Sans"],
+        ["Georgia"] = ["Gelasio"],
+        ["Garamond"] = ["EB Garamond"],
+        ["Open Sans"] = ["Segoe UI", "Noto Sans"],
+        ["Verdana"] = ["DejaVu Sans"],
+        ["Tahoma"] = ["Verdana", "DejaVu Sans"],
+    };
+
+    private static readonly string[] Serifs = ["Times New Roman", "Liberation Serif", "Tinos", "DejaVu Serif", "Noto Serif"];
+    private static readonly string[] Monos = ["Courier New", "Liberation Mono", "Cousine", "DejaVu Sans Mono", "Noto Sans Mono"];
+    private static readonly string[] Sans = ["Calibri", "Carlito", "Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans"];
+
+    private static readonly Lazy<Dictionary<string, string>> Installed = new(() =>
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in SKFontManager.Default.FontFamilies)
+        {
+            names[name] = name;
+        }
+
+        return names;
+    });
+
+    private static readonly Dictionary<(string Family, bool Bold, bool Italic), SKTypeface> Shipped = LoadShipped();
+    private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Found = new();
+
+    /// <summary>Never null. Ask the result whether it is bold: some fonts have no bold of their own.</summary>
+    public static SKTypeface Find(string? family, bool bold = false, bool italic = false) =>
+        Found.GetOrAdd((string.IsNullOrWhiteSpace(family) ? Default : Clean(family), bold, italic), Search);
+
+    public static bool Has(string family) => Installed.Value.ContainsKey(family) || Shipped.ContainsKey((family.ToUpperInvariant(), false, false));
+
+    /// <summary>"Arial,Bold", "@SimSun" and "Arial;Helvetica" are all ways files write a name.</summary>
+    private static string Clean(string family) => family.Split(',', ';')[0].Trim().Trim('"', '\'').TrimStart('@') is { Length: > 0 } name ? name : Default;
+
+    private static SKTypeface Search((string Family, bool Bold, bool Italic) wanted)
+    {
+        foreach (var name in Names(wanted.Family))
+        {
+            if (Shipped.TryGetValue((name.ToUpperInvariant(), wanted.Bold, wanted.Italic), out var shipped) && !Installed.Value.ContainsKey(name))
+            {
+                return shipped;
+            }
+
+            if (Installed.Value.TryGetValue(name, out var real))
+            {
+                var style = new SKFontStyle(wanted.Bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal, SKFontStyleWidth.Normal, wanted.Italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
+                if (SKTypeface.FromFamilyName(real, style) is { } face)
+                {
+                    return face;
+                }
+            }
+        }
+
+        return SKTypeface.Default;
+    }
+
+    private static IEnumerable<string> Names(string family)
+    {
+        yield return family;
+        foreach (var other in Stand.GetValueOrDefault(family, []))
+        {
+            yield return other;
+        }
+
+        // "Roboto Medium" is a weight of Roboto.
+        foreach (var weight in new[] { " Light", " Medium", " SemiBold", " Semibold", " Black", " Thin", " Regular", " MT", " Std", " Pro", " LT", " PS" })
+        {
+            if (family.EndsWith(weight, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return family[..^weight.Length];
+            }
+        }
+
+        var kind = LooksMono(family) ? Monos : LooksSerif(family) ? Serifs : Sans;
+        foreach (var name in kind.Concat(Sans))
+        {
+            yield return name;
+        }
+    }
+
+    private static bool LooksMono(string family) => Any(family, "mono", "code", "courier", "console", "typewriter", "terminal", "fixed");
+
+    private static bool LooksSerif(string family) => !Any(family, "sans") &&
+        Any(family, "serif", "roman", "times", "garamond", "georgia", "book", "palatino", "century", "minion", "caslon", "baskerville", "bodoni", "didot", "antiqua", "schoolbook", "charter", "merriweather", "playfair", "lora");
+
+    private static bool Any(string text, params string[] parts) => parts.Any(p => text.Contains(p, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The Linux packages bring their own fonts, because the common Windows ones are missing there.</summary>
+    private static Dictionary<(string Family, bool Bold, bool Italic), SKTypeface> LoadShipped()
+    {
+        var all = new Dictionary<(string Family, bool Bold, bool Italic), SKTypeface>();
+        var folder = Path.Combine(AppContext.BaseDirectory, "fonts");
+        if (Directory.Exists(folder))
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, "*.ttf").Order(StringComparer.Ordinal))
+            {
+                if (SKTypeface.FromFile(file) is { } face)
+                {
+                    all.TryAdd((face.FamilyName.ToUpperInvariant(), face.IsBold, face.IsItalic), face);
+                }
+            }
+        }
+
+        return all;
+    }
+}
