@@ -31,9 +31,26 @@ internal static class Timing
         var added = clock.Elapsed.TotalMilliseconds;
         await Task.Delay(300);
         beat.Stop();
+
+        // What a drag of the quality slider and a change of the job cost with everything loaded.
+        async Task<double> MeasureAsync(Action change)
+        {
+            var before = clock.Elapsed.TotalMilliseconds;
+            change();
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            return clock.Elapsed.TotalMilliseconds - before;
+        }
+
+        double slowest = 0;
+        for (var quality = 30; quality < 60; quality++)
+        {
+            slowest = Math.Max(slowest, await MeasureAsync(() => vm.Options.ExactQuality = quality));
+        }
+
+        var job = await MeasureAsync(() => vm.Options.Job = Batch.Job.Compress);
         window.UpdateLayout();
         var memory = Process.GetCurrentProcess().WorkingSet64 / 1024 / 1024;
-        await File.WriteAllTextAsync(path, string.Create(CultureInfo.InvariantCulture, $"window ready {started:0} ms, {vm.Rows.Count} files added in {added:0} ms, longest pause {longest:0} ms, {memory} MB\n"));
+        await File.WriteAllTextAsync(path, string.Create(CultureInfo.InvariantCulture, $"window ready {started:0} ms, {vm.Rows.Count} files added in {added:0} ms, longest pause {longest:0} ms, slider step at most {slowest:0} ms, job change {job:0} ms, {memory} MB\n"));
         desktop.Shutdown(0);
     }
 }

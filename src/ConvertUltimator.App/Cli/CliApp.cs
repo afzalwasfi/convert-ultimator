@@ -223,8 +223,8 @@ public static class CliApp
         }
         else if (!typed.Quiet)
         {
-            var failed = Count(JobStage.Failed);
-            await output.WriteLineAsync($"{Texts.Files(done.Count)} done{(failed > 0 ? $", {Texts.Number(failed)} failed" : "")}. {(Texts.Change(before, after) is { } change ? $"{Texts.Size(before)} became {Texts.Size(after)}, {change}." : "")}".TrimEnd());
+            var (failed, stopped) = (Count(JobStage.Failed), Count(JobStage.Stopped));
+            await output.WriteLineAsync($"{Texts.Files(done.Count)} done{(failed > 0 ? $", {Texts.Number(failed)} failed" : "")}{(stopped > 0 ? $", {Texts.Number(stopped)} stopped" : "")}. {(Texts.Change(before, after) is { } change ? $"{Texts.Size(before)} became {Texts.Size(after)}, {change}." : "")}".TrimEnd());
         }
 
         return ct.IsCancellationRequested ? StoppedByUser
@@ -276,15 +276,34 @@ public static class CliApp
     /// <summary>A windowed program starts without a console; this borrows the terminal it was started from.</summary>
     public static void AttachConsole()
     {
-        if (OperatingSystem.IsWindows() && GetStdHandle(-11) is 0 or -1)
+        if (!OperatingSystem.IsWindows())
         {
-            AttachConsole(-1);
+            return;
+        }
+
+        // Also when the output goes to a file: without a console Ctrl+C would never arrive.
+        int[] names = [-10, -11, -12];
+        var given = names.Select(GetStdHandle).ToArray();
+        if (AttachConsole(-1))
+        {
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (given[i] is not (0 or -1))
+                {
+                    SetStdHandle(names[i], given[i]);
+                }
+            }
         }
     }
 
     [DllImport("kernel32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetStdHandle(int handle);
+
+    [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetStdHandle(int handle, nint value);
 
     [DllImport("kernel32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

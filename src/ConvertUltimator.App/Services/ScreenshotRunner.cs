@@ -39,6 +39,14 @@ internal static class ScreenshotRunner
                 await Task.Delay(100);
             }
             Capture(window, options.ScreenshotPath!);
+
+            // Ended properly, a run leaves nothing in the temporary folder.
+            vm.Stop();
+            while (vm.IsRunning)
+            {
+                await Task.Delay(20);
+            }
+
             desktop.Shutdown(0);
         }
         catch (Exception ex)
