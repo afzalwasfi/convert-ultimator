@@ -146,13 +146,15 @@ internal static partial class ParagraphBuilder
                 to++;
             }
 
-            if (to - from >= 4)
+            // Asian lines are filled to the last letter, so a few are enough to see the edge.
+            var unspaced = TextOrder.IsUnspaced(lines[from].Glyphs[^1].Text[0]);
+            if (to - from >= (unspaced ? 3 : 4))
             {
                 var group = lines.GetRange(from, to - from);
                 var own = group.Max(EndOf);
                 var width = own - group.Min(StartOf);
                 var body = group.Take(group.Count - 1).ToList();
-                if (body.TrueForAll(l => EndOf(l) > own - (0.12 * width)) && body.Average(l => l.Glyphs.Count) > 30)
+                if (body.TrueForAll(l => EndOf(l) > own - (unspaced ? 1.6 * l.Size : 0.12 * width)) && body.Average(l => l.Glyphs.Count) > (unspaced ? 12 : 30))
                 {
                     for (var i = from; i < to; i++)
                     {
@@ -230,9 +232,28 @@ internal static partial class ParagraphBuilder
     /// <summary>The next word would not have fitted, so the line ended because it was full.</summary>
     private static bool IsFull(Line line, Line next, double end)
     {
+        // Nobody ends a paragraph in the middle of a word.
+        if (line.Glyphs.Count > 2 && line.Glyphs[^1].Text is "-" or "\u00AD" or "\u2010" && char.IsLetter(line.Glyphs[^2].Text[0]) && char.IsLower(next.Glyphs[0].Text[0]))
+        {
+            return true;
+        }
+
+        // A long line that stops in the middle of a sentence, on a page with too little text to see where lines end.
+        if (line.Glyphs.Count > 60 && (char.IsLetter(line.Glyphs[^1].Text[0]) || line.Glyphs[^1].Text == ",") && char.IsLower(next.Glyphs[0].Text[0]) && !IsCode(line))
+        {
+            return true;
+        }
+
         var room = Edge(end, line) - EndOf(line);
         var space = TextOrder.IsUnspaced(next.Glyphs[0].Text[0]) ? 0.6 * line.Size : 0.2 * line.Size;
         return FirstWord(next) + space > room - 1;
+    }
+
+    /// <summary>In typewriter fonts every letter is as wide as the next.</summary>
+    private static bool IsCode(Line line)
+    {
+        var letters = line.Glyphs.Where(g => !g.IsSpace).Select(g => g.Right - g.Left).ToList();
+        return letters.Max() - letters.Min() < 0.02 * line.Size;
     }
 
     private static bool IsCentered(Line line, double left, double right) => line.Left - left > 8 && right - line.Right > 8 && Math.Abs(line.Left - left - (right - line.Right)) < Math.Max(4, 0.015 * (right - left));

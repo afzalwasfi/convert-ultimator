@@ -66,6 +66,9 @@ internal abstract class Block
 
     /// <summary>White space above, in points.</summary>
     public double Before { get; set; }
+
+    /// <summary>Only used above columns, where a program ignores the space before the first line.</summary>
+    public double After { get; set; }
 }
 
 internal sealed class Paragraph : Block

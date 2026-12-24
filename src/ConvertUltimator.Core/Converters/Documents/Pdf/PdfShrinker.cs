@@ -2,10 +2,8 @@ using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using ImageMagick;
-using PdfSharp.Pdf;
-using PdfSharp.Pdf.Advanced;
-using PdfSharp.Pdf.IO;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Tokens;
 
 namespace ConvertUltimator.Core.Converters.Documents.Pdf;
 
@@ -25,32 +23,72 @@ internal static class PdfShrinker
     private static ConversionOutput Convert(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
     {
         var options = request.Options;
-        var source = request.Input;
-        if (request.Inputs.Count > 1)
+        var shrink = options.Compress || options.TargetBytes is not null;
+        var parts = request.Inputs.Count;
+        var files = new PdfObjects();
+        var sizes = new ConcurrentDictionary<(int, int), (double Width, double Height)>();
+        var catalogs = new List<DictionaryToken>();
+        var pages = 0;
+        for (var i = 0; i < parts; i++)
         {
-            source = Path.Combine(request.WorkFolder, "joined.pdf");
-            Join(request.Inputs, source, progress, ct);
+            ct.ThrowIfCancellationRequested();
+            var bytes = PdfSource.ReadFile(request.Inputs[i]);
+            PdfSource.Guard(() =>
+            {
+                using var document = PdfSource.Open(bytes);
+
+                // Its owner locked it, and the lock would be gone from the new file.
+                if (document.IsEncrypted)
+                {
+                    throw new ConversionException(Protected);
+                }
+
+                PdfSource.CheckPages(pages += document.NumberOfPages);
+                var (catalog, info) = files.Add(document, ct);
+                catalogs.Add(catalog);
+                if (i == 0 && info is not null && !options.RemoveMetadata)
+                {
+                    // A joined file only takes the title along; the rest was about the first part.
+                    files.Info = parts == 1 ? info : info.Data.TryGetValue("Title", out var title) ? DictionaryToken.Empty.With("Title", title) : null;
+                }
+
+                if (shrink)
+                {
+                    PrintedSizes(bytes, document.NumberOfPages, sizes, ct);
+                }
+
+                return true;
+            });
+            progress.Report(0.4 * (i + 1) / parts);
         }
 
-        var shrink = options.Compress || options.TargetBytes is not null;
+        files.Catalog = parts == 1 ? catalogs[0] : Join(files, catalogs, pages);
+        if (options.RemoveMetadata)
+        {
+            Clean(files);
+        }
+
         if (!shrink)
         {
-            Save(source, request.Output, options.RemoveMetadata, null, null, _ => { }, ct);
+            files.Save(request.Output, ct);
             return new ConversionOutput([request.Output]);
         }
 
-        var sizes = PrintedSizes(source, ct);
+        files.Catalog = files.Catalog.Without("PieceInfo");
+        var whole = files.Items.ToList();
         if (options.TargetBytes is not { } target)
         {
             var quality = Math.Clamp(options.Quality ?? 75, 1, 100);
-            Save(source, request.Output, options.RemoveMetadata, (quality, quality >= 80 ? 220 : quality >= 50 ? 150 : 100), sizes, p => progress.Report(0.5 + (p / 2)), ct);
+            Shrink(files, whole, quality, quality >= 80 ? 220 : quality >= 50 ? 150 : 100, sizes, p => progress.Report(0.4 + (p * 0.5)), ct);
+            files.Save(request.Output, ct);
             return new ConversionOutput([request.Output]);
         }
 
         for (var i = 0; i < Steps.Length; i++)
         {
             var step = i;
-            Save(source, request.Output, options.RemoveMetadata, Steps[i], sizes, p => progress.Report((step + p) / Steps.Length), ct);
+            Shrink(files, whole, Steps[i].Quality, Steps[i].Dpi, sizes, p => progress.Report(0.4 + (0.6 * (step + p) / Steps.Length)), ct);
+            files.Save(request.Output, ct);
             if (new FileInfo(request.Output).Length <= target)
             {
                 return new ConversionOutput([request.Output]);
@@ -60,93 +98,50 @@ internal static class PdfShrinker
         return new ConversionOutput([request.Output], "This is as small as it gets without losing pages or text.");
     }
 
-    private static PdfDocument Open(string path, PdfDocumentOpenMode mode)
+    /// <summary>One tree of pages with the trees of all files as branches, so what a page inherits stays the same.</summary>
+    private static DictionaryToken Join(PdfObjects files, List<DictionaryToken> catalogs, int count)
     {
-        PdfDocument document;
-        try
+        var root = files.Append(NullToken.Instance);
+        var branches = new List<IToken>();
+        var fields = new List<IToken>();
+        var forms = DictionaryToken.Empty;
+        foreach (var catalog in catalogs)
         {
-            document = PdfReader.Open(path, mode);
-        }
-        catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
-        {
-            var password = ex is PdfReaderException && ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase);
-            throw new ConversionException(password ? PdfSource.PasswordNeeded : PdfSource.Damaged, ex);
-        }
-
-        // Its owner locked it, and the lock would be gone from the new file.
-        if (document.SecuritySettings.IsEncrypted)
-        {
-            document.Dispose();
-            throw new ConversionException(Protected);
-        }
-
-        PdfSource.CheckPages(document.PageCount);
-        return document;
-    }
-
-    private static void Join(IReadOnlyList<string> inputs, string output, IProgress<double> progress, CancellationToken ct)
-    {
-        using var result = new PdfDocument();
-        for (var i = 0; i < inputs.Count; i++)
-        {
-            using var part = Open(inputs[i], PdfDocumentOpenMode.Import);
-            PdfSource.CheckPages(result.PageCount + part.PageCount);
-            for (var p = 0; p < part.PageCount; p++)
+            if (catalog.Data.GetValueOrDefault("Pages") is not IndirectReferenceToken branch || files.Resolve(branch) is not DictionaryToken tree)
             {
-                ct.ThrowIfCancellationRequested();
-                result.AddPage(part.Pages[p]);
+                throw new ConversionException(PdfSource.Damaged);
             }
 
-            if (i == 0 && part.Info.Title is { Length: > 0 } title)
+            files.Items[(int)branch.Data.ObjectNumber - 1] = tree.With("Parent", root);
+            branches.Add(branch);
+            if (files.Get(catalog, "AcroForm") is DictionaryToken form)
             {
-                result.Info.Title = title;
+                fields.AddRange((files.Get(form, "Fields") as ArrayToken)?.Data ?? []);
+                forms = form.Data.Where(e => e.Key is not ("Fields" or "XFA")).Aggregate(forms, (all, e) => all.Data.ContainsKey(e.Key) ? all : all.With(e.Key, e.Value));
             }
-
-            progress.Report(0.5 * (i + 1) / inputs.Count);
         }
 
-        result.Save(output);
-    }
-
-    private static void Save(string source, string output, bool clean, (int Quality, int Dpi)? shrink, IReadOnlyDictionary<(int, int), (double Width, double Height)>? sizes, Action<double> report, CancellationToken ct)
-    {
-        using var document = Open(source, PdfDocumentOpenMode.Modify);
-        document.Options.CompressContentStreams = true;
-        document.Options.FlateEncodeMode = PdfFlateEncodeMode.BestCompression;
-        if (clean)
-        {
-            Clean(document);
-        }
-
-        if (shrink is { } how)
-        {
-            Shrink(document, how.Quality, how.Dpi, sizes!, report, ct);
-            Share(document);
-        }
-
-        ct.ThrowIfCancellationRequested();
-        document.Save(output);
+        files.Items[(int)root.Data.ObjectNumber - 1] = DictionaryToken.Empty.With("Type", NameToken.Create("Pages")).With("Kids", new ArrayToken(branches)).With("Count", new NumericToken(count));
+        var result = DictionaryToken.Empty.With("Type", NameToken.Create("Catalog")).With("Pages", root);
+        return fields.Count == 0 ? result : result.With("AcroForm", forms.With("Fields", new ArrayToken(fields)));
     }
 
     /// <summary>Removes who, when and with what; also from pictures.</summary>
-    private static void Clean(PdfDocument document)
+    private static void Clean(PdfObjects files)
     {
-        document.Info.Elements.Clear();
-        foreach (var item in document.Internals.GetAllObjects())
+        files.Info = null;
+        files.Catalog = Cleaned(files.Catalog);
+        for (var i = 0; i < files.Items.Count; i++)
         {
-            if (item is not PdfDictionary dictionary)
+            files.Items[i] = files.Items[i] switch
             {
-                continue;
-            }
-
-            dictionary.Elements.Remove("/Metadata");
-            dictionary.Elements.Remove("/PieceInfo");
-            dictionary.Elements.Remove("/LastModified");
-            if (dictionary.Elements.GetName("/Subtype") == "/Image" && FilterOf(dictionary) == "/DCTDecode" && dictionary.Stream?.Value is { } jpeg)
-            {
-                dictionary.Stream.Value = WithoutDetails(jpeg);
-            }
+                DictionaryToken dictionary => Cleaned(dictionary),
+                StreamToken stream => new StreamToken(Cleaned(stream.StreamDictionary), files.Name(stream.StreamDictionary, "Subtype") == "Image" && FilterOf(files, stream.StreamDictionary) == "DCTDecode" ? WithoutDetails(stream.Data.ToArray()) : stream.Data),
+                var other => other,
+            };
         }
+
+        static DictionaryToken Cleaned(DictionaryToken dictionary) => dictionary.Without("Metadata").Without("PieceInfo").Without("LastModified");
     }
 
     /// <summary>Leaves out the EXIF, XMP and comment parts of a JPEG without touching the picture.</summary>
@@ -187,25 +182,18 @@ internal static class PdfShrinker
         return result.ToArray();
     }
 
-    private static string? FilterOf(PdfDictionary dictionary) => dictionary.Elements.GetValue("/Filter") switch
+    /// <summary>Null when there is more than one.</summary>
+    private static string? FilterOf(PdfObjects files, DictionaryToken dictionary) => files.Get(dictionary, "Filter") switch
     {
-        PdfName name => name.Value,
-        PdfArray { Elements.Count: 1 } array => array.Elements.GetName(0),
-        null => string.Empty,
+        NameToken name => name.Data,
+        ArrayToken { Data.Count: 0 } or null => string.Empty,
+        ArrayToken { Data.Count: 1 } array => (files.Resolve(array.Data[0]) as NameToken)?.Data,
         _ => null,
     };
 
     /// <summary>How large every picture is printed, so none keeps more detail than can be seen.</summary>
-    private static Dictionary<(int, int), (double Width, double Height)> PrintedSizes(string path, CancellationToken ct)
+    private static void PrintedSizes(byte[] bytes, int pages, ConcurrentDictionary<(int, int), (double Width, double Height)> sizes, CancellationToken ct)
     {
-        var bytes = File.ReadAllBytes(path);
-        var sizes = new ConcurrentDictionary<(int, int), (double Width, double Height)>();
-        int pages;
-        using (var document = PdfSource.Guard(() => PdfSource.Open(bytes)))
-        {
-            pages = document.NumberOfPages;
-        }
-
         var next = 0;
         Parallel.For(0, Math.Clamp(Math.Min(pages / 4, Environment.ProcessorCount - 1), 1, 6), new ParallelOptions { CancellationToken = ct }, _ =>
         {
@@ -226,68 +214,84 @@ internal static class PdfShrinker
                 }
             }
         });
-        return new Dictionary<(int, int), (double, double)>(sizes);
 
         void Note(IPdfImage image) => sizes.AddOrUpdate((image.WidthInSamples, image.HeightInSamples), _ => (image.BoundingBox.Width, image.BoundingBox.Height), (_, old) => (Math.Max(old.Width, image.BoundingBox.Width), Math.Max(old.Height, image.BoundingBox.Height)));
     }
 
-    private static void Shrink(PdfDocument document, int quality, int dpi, IReadOnlyDictionary<(int, int), (double Width, double Height)> sizes, Action<double> report, CancellationToken ct)
+    /// <param name="whole">The objects as they were, so that every try starts from the best quality.</param>
+    private static void Shrink(PdfObjects files, List<IToken> whole, int quality, int dpi, ConcurrentDictionary<(int, int), (double Width, double Height)> sizes, Action<double> report, CancellationToken ct)
     {
-        var work = document.Internals.GetAllObjects().OfType<PdfDictionary>().Where(d => d.Stream is { Length: > 0 }).ToList();
         var done = 0;
-        var results = new ConcurrentBag<(PdfDictionary Target, byte[] Data, Picture? Image)>();
-        Parallel.ForEach(work, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 6) }, dictionary =>
+        var result = new IToken[whole.Count];
+        for (var i = 0; i < whole.Count; i++)
         {
-            try
-            {
-                if (dictionary.Elements.GetName("/Subtype") == "/Image" && Repack(dictionary, quality, dpi, sizes) is { } picture)
-                {
-                    results.Add((dictionary, picture.Data, picture));
-                }
-                else if (Deflate(dictionary) is { } smaller)
-                {
-                    results.Add((dictionary, smaller, null));
-                }
-            }
-            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-            {
-                // What can't be read stays as it is.
-            }
+            files.Items[i] = whole[i];
+        }
 
-            report((double)Interlocked.Increment(ref done) / work.Count);
+        Parallel.For(0, whole.Count, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 6) }, i =>
+        {
+            result[i] = whole[i] switch
+            {
+                StreamToken stream => Smaller(files, stream, quality, dpi, sizes),
+                DictionaryToken dictionary => dictionary.Without("PieceInfo").Without("Thumb"),
+                var other => other,
+            };
+            report((double)Interlocked.Increment(ref done) / whole.Count);
         });
 
-        foreach (var (target, data, image) in results)
+        for (var i = 0; i < result.Length; i++)
         {
-            target.Stream.Value = data;
-            target.Elements.SetInteger("/Length", data.Length);
-            target.Elements.SetName("/Filter", image is null ? "/FlateDecode" : "/DCTDecode");
-            if (image is { } picture)
+            files.Items[i] = result[i];
+        }
+
+        Share(files);
+    }
+
+    private static StreamToken Smaller(PdfObjects files, StreamToken stream, int quality, int dpi, ConcurrentDictionary<(int, int), (double Width, double Height)> sizes)
+    {
+        var dictionary = stream.StreamDictionary;
+        try
+        {
+            if (files.Name(dictionary, "Subtype") == "Image" && Repack(files, stream, quality, dpi, sizes) is { } picture)
             {
-                target.Elements.Remove("/DecodeParms");
-                target.Elements.SetInteger("/Width", picture.Width);
-                target.Elements.SetInteger("/Height", picture.Height);
-                target.Elements.SetInteger("/BitsPerComponent", 8);
+                return new StreamToken(
+                    dictionary.Without("DecodeParms")
+                        .With("Filter", NameToken.Create("DCTDecode"))
+                        .With("Width", new NumericToken(picture.Width))
+                        .With("Height", new NumericToken(picture.Height))
+                        .With("BitsPerComponent", new NumericToken(8)),
+                    picture.Data);
+            }
+
+            if (Deflate(files, stream) is { } smaller)
+            {
+                return new StreamToken(dictionary.With("Filter", NameToken.Create("FlateDecode")), smaller);
             }
         }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            // What can't be read stays as it is.
+        }
+
+        return stream;
     }
 
     private readonly record struct Picture(byte[] Data, int Width, int Height);
 
-    private static Picture? Repack(PdfDictionary image, int quality, int dpi, IReadOnlyDictionary<(int, int), (double Width, double Height)> sizes)
+    private static Picture? Repack(PdfObjects files, StreamToken image, int quality, int dpi, ConcurrentDictionary<(int, int), (double Width, double Height)> sizes)
     {
-        var elements = image.Elements;
-        var (width, height) = (elements.GetInteger("/Width"), elements.GetInteger("/Height"));
-        if (width < 32 || height < 32 || (long)width * height > MaxImagePixels || elements.GetBoolean("/ImageMask") || elements.ContainsKey("/Decode") || elements.ContainsKey("/Mask") || elements.GetInteger("/BitsPerComponent") != 8)
+        var about = image.StreamDictionary;
+        var (width, height) = (files.Number(about, "Width"), files.Number(about, "Height"));
+        if (width < 32 || height < 32 || (long)width * height > MaxImagePixels || about.Data.ContainsKey("ImageMask") || about.Data.ContainsKey("Decode") || about.Data.ContainsKey("Mask") || files.Number(about, "BitsPerComponent") != 8)
         {
             return null;
         }
 
-        var raw = image.Stream.Value;
-        var filter = FilterOf(image);
+        var raw = image.Data.ToArray();
+        var filter = FilterOf(files, about);
         int channels;
         using var picture = new MagickImage();
-        if (filter == "/DCTDecode")
+        if (filter == "DCTDecode")
         {
             if (JpegInfo.Read(raw) is not { Components: 1 or 3 } info || info.Width != width || info.Height != height)
             {
@@ -297,10 +301,10 @@ internal static class PdfShrinker
             channels = info.Components;
             picture.Read(raw, MagickFormat.Jpeg);
         }
-        else if (filter is "/FlateDecode" or "")
+        else if (filter is "FlateDecode" or "")
         {
-            channels = Channels(image);
-            if (channels == 0 || Pixels(image, raw, filter, width, height, channels) is not { } pixels)
+            channels = Channels(files, about);
+            if (channels == 0 || Pixels(files, about, raw, filter, width, height, channels) is not { } pixels)
             {
                 return null;
             }
@@ -334,24 +338,15 @@ internal static class PdfShrinker
         return data.Length < 0.9 * raw.Length && JpegInfo.Read(data) is { } made && made.Components == channels ? new Picture(data, made.Width, made.Height) : null;
     }
 
-    private static int Channels(PdfDictionary image)
+    private static int Channels(PdfObjects files, DictionaryToken image) => files.Get(image, "ColorSpace") switch
     {
-        var space = image.Elements.GetValue("/ColorSpace");
-        if (space is PdfReference { Value: { } value })
-        {
-            space = value;
-        }
+        ArrayToken { Data.Count: 2 } array when files.Resolve(array.Data[0]) is NameToken { Data: "ICCBased" } && files.Resolve(array.Data[1]) is StreamToken profile => files.Number(profile.StreamDictionary, "N") is var n && n is 1 or 3 ? n : 0,
+        NameToken { Data: "DeviceRGB" } => 3,
+        NameToken { Data: "DeviceGray" } => 1,
+        _ => 0,
+    };
 
-        if (space is PdfArray { Elements.Count: 2 } array && array.Elements.GetName(0) == "/ICCBased")
-        {
-            var n = array.Elements.GetDictionary(1)?.Elements.GetInteger("/N");
-            return n is 1 or 3 ? n.Value : 0;
-        }
-
-        return (space as PdfName)?.Value switch { "/DeviceRGB" => 3, "/DeviceGray" => 1, _ => 0 };
-    }
-
-    private static byte[]? Pixels(PdfDictionary image, byte[] raw, string filter, int width, int height, int channels)
+    private static byte[]? Pixels(PdfObjects files, DictionaryToken image, byte[] raw, string filter, int width, int height, int channels)
     {
         var data = filter.Length == 0 ? raw : Inflate(raw);
         var line = width * channels;
@@ -360,7 +355,9 @@ internal static class PdfShrinker
             return null;
         }
 
-        var predictor = image.Elements.GetDictionary("/DecodeParms")?.Elements.GetInteger("/Predictor") ?? 1;
+        var how = files.Get(image, "DecodeParms");
+        how = how is ArrayToken { Data.Count: 1 } list ? files.Resolve(list.Data[0]) : how;
+        var predictor = how is DictionaryToken parameters ? files.Number(parameters, "Predictor", 1) : 1;
         if (predictor < 2)
         {
             return data.Length == line * height ? data : data[..(line * height)];
@@ -414,100 +411,56 @@ internal static class PdfShrinker
     }
 
     /// <summary>Packs text and fonts as tightly as possible; many programs don't bother.</summary>
-    private static byte[]? Deflate(PdfDictionary dictionary)
+    private static byte[]? Deflate(PdfObjects files, StreamToken stream)
     {
-        var raw = dictionary.Stream.Value;
-        var filter = FilterOf(dictionary);
-        if (raw.Length < 64 || filter is not ("" or "/FlateDecode") || dictionary.Elements.GetName("/Type") is "/Metadata" or "/XRef" or "/ObjStm")
+        var raw = stream.Data.ToArray();
+        var filter = FilterOf(files, stream.StreamDictionary);
+        if (raw.Length < 64 || filter is not ("" or "FlateDecode") || files.Name(stream.StreamDictionary, "Type") == "Metadata")
         {
             return null;
         }
 
-        if ((filter.Length == 0 ? raw : Inflate(raw)) is not { } plain)
-        {
-            return null;
-        }
-
-        using var result = new MemoryStream();
-        using (var packer = new ZLibStream(result, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            packer.Write(plain);
-        }
-
-        return result.Length < 0.98 * raw.Length ? result.ToArray() : null;
+        return (filter.Length == 0 ? raw : Inflate(raw)) is { } plain && PdfObjects.Packed(plain) is var packed && packed.Length < 0.98 * raw.Length ? packed : null;
     }
 
     /// <summary>Joined files often bring the same font or logo again and again; one copy is enough.</summary>
-    private static void Share(PdfDocument document)
+    private static void Share(PdfObjects files)
     {
-        var first = new Dictionary<string, PdfReference>(StringComparer.Ordinal);
-        var same = new Dictionary<PdfReference, PdfReference>();
-        var objects = document.Internals.GetAllObjects();
-        foreach (var item in objects)
+        // Two fonts are the same only after what they point to has become the same.
+        for (var round = 0; round < 4; round++)
         {
-            if (item is PdfDictionary { Stream: { Length: > 256 } stream, Reference: { } reference } dictionary && item is not PdfPage)
+            var first = new Dictionary<string, int>(StringComparer.Ordinal);
+            var same = new Dictionary<int, int>();
+            for (var i = 0; i < files.Items.Count; i++)
             {
-                var key = System.Convert.ToHexString(SHA256.HashData(stream.Value)) + string.Join(' ', dictionary.Elements.Where(e => e.Key != "/Length").OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => e.Key + "=" + e.Value));
-                if (!first.TryAdd(key, reference))
+                byte[] key;
+                switch (files.Items[i])
                 {
-                    same[reference] = first[key];
+                    case StreamToken { Data.Length: > 256 } stream:
+                        key = [.. SHA256.HashData(stream.Data.Span), .. PdfObjects.Bytes(stream.StreamDictionary.Without("Length"))];
+                        break;
+                    case DictionaryToken dictionary when files.Name(dictionary, "Type") is "Font" or "FontDescriptor":
+                        key = PdfObjects.Bytes(dictionary);
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (!first.TryAdd(System.Convert.ToHexString(SHA256.HashData(key)), i + 1))
+                {
+                    same[i + 1] = first[System.Convert.ToHexString(SHA256.HashData(key))];
                 }
             }
-        }
 
-        if (same.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var item in objects)
-        {
-            Point(item, 0);
-        }
-
-        void Point(PdfItem? item, int depth)
-        {
-            if (depth > 50)
+            if (same.Count == 0)
             {
                 return;
             }
 
-            switch (item)
+            files.Redirect(same);
+            foreach (var gone in same.Keys)
             {
-                case PdfDictionary dictionary:
-                    foreach (var key in dictionary.Elements.Keys.ToList())
-                    {
-                        if (dictionary.Elements[key] is PdfReference reference)
-                        {
-                            if (same.TryGetValue(reference, out var other))
-                            {
-                                dictionary.Elements[key] = other;
-                            }
-                        }
-                        else
-                        {
-                            Point(dictionary.Elements[key], depth + 1);
-                        }
-                    }
-
-                    break;
-                case PdfArray array:
-                    for (var i = 0; i < array.Elements.Count; i++)
-                    {
-                        if (array.Elements[i] is PdfReference reference)
-                        {
-                            if (same.TryGetValue(reference, out var other))
-                            {
-                                array.Elements[i] = other;
-                            }
-                        }
-                        else
-                        {
-                            Point(array.Elements[i], depth + 1);
-                        }
-                    }
-
-                    break;
+                files.Items[gone - 1] = NullToken.Instance;
             }
         }
     }

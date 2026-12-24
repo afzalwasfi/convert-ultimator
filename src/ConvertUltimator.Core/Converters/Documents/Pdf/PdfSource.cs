@@ -109,12 +109,7 @@ internal sealed class PdfSource
 
     public static async Task<PdfSource> OpenAsync(string path, CancellationToken ct)
     {
-        if (new FileInfo(path).Length > int.MaxValue - 1024)
-        {
-            throw new ConversionException("This PDF is larger than 2 GB, which is too big to convert.");
-        }
-
-        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+        var bytes = await Task.Run(() => ReadFile(path), ct).ConfigureAwait(false);
         return Guard(() =>
         {
             using var document = Open(bytes);
@@ -123,6 +118,9 @@ internal sealed class PdfSource
             return new PdfSource { Bytes = bytes, Pages = pages, Title = Clean(document.Information?.Title), Author = Clean(document.Information?.Author), Fields = ReadFields(document) };
         });
     }
+
+    public static byte[] ReadFile(string path) =>
+        new FileInfo(path).Length > int.MaxValue - 1024 ? throw new ConversionException("This PDF is larger than 2 GB, which is too big to convert.") : File.ReadAllBytes(path);
 
     public static void CheckPages(int pages)
     {

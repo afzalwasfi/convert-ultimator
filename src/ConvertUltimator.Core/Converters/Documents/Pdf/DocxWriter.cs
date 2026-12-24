@@ -399,6 +399,11 @@ internal sealed class DocxWriter
             spacing.Before = Text(Twips(p.Before));
         }
 
+        if (p.After > 0 && !inCell)
+        {
+            spacing.After = Text(Twips(p.After));
+        }
+
         if (Math.Abs(line - (inCell ? 1 : BaseLine(p.Heading))) > 0.04 || inCell)
         {
             spacing.Line = Text((int)Math.Round((inCell ? Math.Min(line, 1.2) : line) * 240));

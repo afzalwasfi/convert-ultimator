@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 
 namespace ConvertUltimator.Core.Converters.Documents.Pdf;
@@ -70,13 +69,16 @@ internal static class TextWriters
 
     // ---- HTML ----
 
+    /// <summary>Only what has a meaning in HTML is replaced, so letters of all languages stay readable in the source.</summary>
+    private static string Safe(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal);
+
     public static void WriteHtml(PdfContent content, string path, bool metadata, CancellationToken ct)
     {
         var body = content.Body;
         var html = new StringBuilder();
         var title = metadata ? content.Title : null;
         title ??= content.Blocks.OfType<Paragraph>().FirstOrDefault(p => p.Heading > 0)?.Text ?? "Document";
-        html.Append("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>").Append(WebUtility.HtmlEncode(title)).Append("</title>\n<style>\n")
+        html.Append("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>").Append(Safe(title)).Append("</title>\n<style>\n")
             .Append("body{max-width:50rem;margin:2rem auto;padding:0 1rem;line-height:1.5;font-size:").Append(body.Size.Invariant()).Append("pt;font-family:").Append(FontStack(body.Font)).Append("}\n")
             .Append("table{border-collapse:collapse;margin:1rem 0}\ntd,th{padding:.25rem .6rem;vertical-align:top;text-align:start}\ntable.grid td,table.grid th{border:1px solid #888}\nimg{max-width:100%;height:auto}\ntd p,th p{margin:0}\n</style>\n</head>\n<body>\n");
         var open = new Stack<(string Tag, int Id)>();
@@ -163,7 +165,7 @@ internal static class TextWriters
 
                                 if (cell.Content[i].Marker is { } bullet)
                                 {
-                                    html.Append(WebUtility.HtmlEncode(bullet.Text)).Append(' ');
+                                    html.Append(Safe(bullet.Text)).Append(' ');
                                 }
 
                                 AddHtml(html, cell.Content[i].Runs, tag == "th" ? body with { Bold = true } : body);
@@ -192,7 +194,7 @@ internal static class TextWriters
 
         foreach (var run in notes)
         {
-            html.Append("<p><small><sup>").Append(WebUtility.HtmlEncode(run.Text.Trim())).Append("</sup> ");
+            html.Append("<p><small><sup>").Append(Safe(run.Text.Trim())).Append("</sup> ");
             AddHtml(html, run.Note!.Runs, body with { Size = run.Note.Size });
             html.Append("</small></p>\n");
         }
@@ -225,7 +227,7 @@ internal static class TextWriters
         html.Append('>');
         if (p.Marker is { } marker)
         {
-            html.Append(WebUtility.HtmlEncode(marker.Text)).Append(' ');
+            html.Append(Safe(marker.Text)).Append(' ');
         }
 
         var basis = p.Heading > 0 && p.Runs.Count > 0 ? p.Runs[0].Style with { Bold = true, Italic = false, Color = null } : body;
@@ -250,7 +252,7 @@ internal static class TextWriters
 
             if (s.Link is { } link)
             {
-                Open("a", $" href=\"{WebUtility.HtmlEncode(link)}\"");
+                Open("a", $" href=\"{Safe(link)}\"");
             }
 
             if (css.Length > 0)
@@ -283,7 +285,7 @@ internal static class TextWriters
                 Open(s.Script > 0 ? "sup" : "sub");
             }
 
-            html.Append(WebUtility.HtmlEncode(run.Text).Replace("\t", "&emsp;", StringComparison.Ordinal));
+            html.Append(Safe(run.Text).Replace("\t", "&emsp;", StringComparison.Ordinal));
             for (var i = tags.Count - 1; i >= 0; i--)
             {
                 html.Append("</").Append(tags[i]).Append('>');

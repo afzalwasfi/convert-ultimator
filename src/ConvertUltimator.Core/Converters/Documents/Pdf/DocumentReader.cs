@@ -797,9 +797,16 @@ internal static partial class DocumentReader
         {
             var firstZone = true;
             var bottom = content.Margins.Top;
+            Block? above = null;
             foreach (var zone in page.Zones)
             {
                 var lowest = bottom;
+                if (zone.Columns.Count > 1 && above is not null && zone.JoinedTo.Count == 0)
+                {
+                    var gap = zone.Columns.Where(c => c.Count > 0).Select(c => Room(c[0]).Top - bottom).DefaultIfEmpty(0).Min();
+                    above.After = gap < 1.5 ? 0 : Math.Round(Math.Min(gap, 400) * 2) / 2;
+                }
+
                 for (var c = 0; c < zone.Columns.Count; c++)
                 {
                     var column = zone.Columns[c];
@@ -813,7 +820,10 @@ internal static partial class DocumentReader
                         (at, first) = (end, false);
                     }
 
-                    lowest = Math.Max(lowest, at);
+                    if (at >= lowest && column.Count > 0)
+                    {
+                        (lowest, above) = (at, column[^1]);
+                    }
                 }
 
                 bottom = lowest;
