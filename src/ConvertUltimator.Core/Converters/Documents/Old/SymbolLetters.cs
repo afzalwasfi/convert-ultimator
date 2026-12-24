@@ -41,12 +41,12 @@ internal static class SymbolLetters
                 0xA2 => '■',
                 _ => null,
             }
-            : null;
+            : Words.SignFonts.Read(((char)(0xF000 | (letter & 0xFF))).ToString(), font) is [var sign] && Words.SignFonts.Is(font) && sign != '•' ? sign : null;
         }
 
         return at >= 0 && at < table.Length && (table[at] != ' ' || at == 0) ? table[at] : null;
     }
 
     public static bool IsSigns(string? font) => font is not null && (font.StartsWith("Symbol", StringComparison.OrdinalIgnoreCase) || font.StartsWith("Wingdings", StringComparison.OrdinalIgnoreCase)
-        || font.StartsWith("Webdings", StringComparison.OrdinalIgnoreCase) || font.Contains("Dingbats", StringComparison.OrdinalIgnoreCase));
+        || font.StartsWith("Webdings", StringComparison.OrdinalIgnoreCase) || font.Contains("Dingbats", StringComparison.OrdinalIgnoreCase) || font.Equals("Monotype Sorts", StringComparison.OrdinalIgnoreCase));
 }
