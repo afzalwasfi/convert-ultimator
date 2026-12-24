@@ -18,6 +18,7 @@ public static class Converters
             new ImageConverter(log),
             new PdfConverter(log),
             new TextConverter(log),
+            new OfficeConverter(log),
             new FfmpegConverter(new ProcessRunner(), log, new FfmpegFinder()),
         ];
     }

@@ -1,0 +1,202 @@
+using System.Collections.Frozen;
+using System.Xml;
+using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Office;
+using ConvertUltimator.Core.Converters.Documents.Old;
+using ConvertUltimator.Core.Converters.Documents.Sheets;
+using ConvertUltimator.Core.Converters.Documents.Slides;
+using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
+using ConvertUltimator.Core.Converters.Documents.Words;
+using ConvertUltimator.Core.Formats;
+
+namespace ConvertUltimator.Core.Converters.Documents;
+
+/// <summary>
+/// Word, Excel, PowerPoint and OpenDocument files. Each kind is read into one model (<see cref="Flow"/>, <see cref="Workbook"/>
+/// or <see cref="Deck"/>) and written, or laid out on pages, from there.
+/// </summary>
+public sealed class OfficeConverter(IAppLog log) : IConverter
+{
+    // Text formats are made into docx or xlsx first, which TextConverter does well.
+    private static readonly FrozenSet<string> Texts = ["txt", "md", "html", "epub"];
+    private static readonly FrozenSet<string> Lists = ["csv", "tsv"];
+    private static readonly FrozenSet<string> Words = ["docx", "doc", "odt", "rtf"];
+    private static readonly FrozenSet<string> Books = ["xlsx", "xls", "ods"];
+    private static readonly FrozenSet<string> Slides = ["pptx", "ppt", "odp"];
+    private static readonly FrozenSet<string> Pictures = ["jpg", "png", "webp", "tiff"];
+
+    private readonly PdfConverter _pdf = new(log);
+
+    /// <summary>A file that takes longer than this is broken or made to hang programs.</summary>
+    internal TimeSpan Limit { get; init; } = TimeSpan.FromMinutes(20);
+
+    public string Id => "office";
+
+    /// <summary>All work and no waiting, but a large document takes real memory.</summary>
+    public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    public int Score(FileFormat from, FileFormat to, ConvertOptions options) =>
+        options.MergeIntoOne || from == to ? 0 : Targets(from.Id).Contains(to.Id) ? 50 : 0;
+
+    public async Task<ConversionOutput> ConvertAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Limit);
+        try
+        {
+            return await RunAsync(request, progress, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException("Converting the document took too long.", ex);
+        }
+        catch (Exception ex) when (ex is XmlException or InvalidDataException)
+        {
+            throw new ConversionException($"This {request.From.Name} is damaged and could not be read.", ex);
+        }
+    }
+
+    private static string[] Targets(string from) => from switch
+    {
+        // What these can become besides this needs only TextConverter.
+        "txt" or "md" or "html" or "epub" => ["pdf", "odt", "rtf", .. Pictures],
+        "docx" => ["pdf", "odt", "rtf", .. Pictures],
+        "csv" or "tsv" or "xlsx" => ["pdf", "xls", "ods"],
+        "doc" or "odt" or "rtf" => ["pdf", "docx", "odt", "rtf", "txt", "html", "md", "epub", .. Pictures],
+        "xls" or "ods" => ["pdf", "xlsx", "xls", "ods", "csv", "tsv", "html", "md"],
+        "pptx" or "ppt" or "odp" => ["pdf", "pptx", "odp", .. Pictures],
+        _ => [],
+    };
+
+    private async Task<ConversionOutput> RunAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
+    {
+        var (from, to, input) = (request.From.Id, request.To.Id, request.Input);
+        if (PasswordCheck.IsLocked(input))
+        {
+            throw new ConversionException(PasswordCheck.Message);
+        }
+
+        if (PasswordCheck.IsUnreadable(input, from))
+        {
+            throw new ConversionException("This file is damaged or is not what its name says.");
+        }
+
+        var name = Path.GetFileNameWithoutExtension(input);
+        if (Texts.Contains(from) || Lists.Contains(from))
+        {
+            var bridge = FileFormats.Get(Texts.Contains(from) ? "docx" : "xlsx");
+            var path = Path.Combine(request.WorkFolder, "bridge" + bridge.Extension);
+            await Task.Run(() => TextConverter.Convert(input, request.From, bridge, path, request.WorkFolder, ct), ct).ConfigureAwait(false);
+            (input, from) = (path, bridge.Id);
+        }
+
+        ZipGuard.CheckFile(input);
+
+        // Pages are drawn once, as a PDF; pictures and smaller PDFs are made from that.
+        var options = request.Options;
+        var again = Pictures.Contains(to) || (to == "pdf" && (options.Compress || options.Quality is not null || options.TargetBytes is not null || options.RemoveMetadata));
+        if (again)
+        {
+            var pages = Path.Combine(request.WorkFolder, "pages.pdf");
+            await Task.Run(() => Write(input, from, "pdf", pages, name, new Part(progress, 0, 0.7), ct), ct).ConfigureAwait(false);
+            return await _pdf.ConvertAsync(request with { Inputs = [pages], From = FileFormats.Get("pdf") }, new Part(progress, 0.7, 1), ct).ConfigureAwait(false);
+        }
+
+        // Plain formats are written by TextConverter, so they look the same whatever they were made from.
+        var middle = Words.Contains(from) && !Words.Contains(to) ? "docx" : Books.Contains(from) && !Books.Contains(to) ? "xlsx" : null;
+        if (middle is not null && to != "pdf")
+        {
+            var path = Path.Combine(request.WorkFolder, "middle." + middle);
+            return await Task.Run(
+                () =>
+                {
+                    Write(input, from, middle, path, name, new Part(progress, 0, 0.8), ct);
+                    var made = TextConverter.Convert(path, FileFormats.Get(middle), request.To, request.Output, request.WorkFolder, ct, name);
+                    progress.Report(1);
+                    return made;
+                },
+                ct).ConfigureAwait(false);
+        }
+
+        await Task.Run(() => Write(input, from, to, request.Output, name, progress, ct), ct).ConfigureAwait(false);
+        progress.Report(1);
+        return new ConversionOutput([request.Output]);
+    }
+
+    private static void Write(string input, string from, string to, string output, string name, IProgress<double> progress, CancellationToken ct)
+    {
+        if (Words.Contains(from))
+        {
+            WriteFlow(ReadFlow(input, from, ct), to, output, name, progress, ct);
+        }
+        else if (Books.Contains(from))
+        {
+            WriteBook(ReadBook(input, from, ct), to, output, name, progress, ct);
+        }
+        else
+        {
+            WriteDeck(ReadDeck(input, from, ct), to, output, progress, ct);
+        }
+    }
+
+    private static Flow ReadFlow(string input, string from, CancellationToken ct) => from switch
+    {
+        "docx" => DocxFlowReader.Read(input, ct),
+        "doc" => DocReader.Read(input, ct),
+        _ => throw new NotSupportedException(from),
+    };
+
+    private static void WriteFlow(Flow flow, string to, string output, string name, IProgress<double> progress, CancellationToken ct)
+    {
+        switch (to)
+        {
+            case "pdf":
+                var pages = FlowPages.Lay(flow, new Part(progress, 0, 0.8), ct);
+                PdfPress.Write(pages, output, flow.Title is { Length: > 0 } title ? title : name, flow.Author, new Part(progress, 0.8, 1), ct);
+                break;
+            default:
+                throw new NotSupportedException(to);
+        }
+    }
+
+    private static Workbook ReadBook(string input, string from, CancellationToken ct) => from switch
+    {
+        "xlsx" => XlsxBook.Read(input, ct),
+        _ => throw new NotSupportedException(from),
+    };
+
+    private static void WriteBook(Workbook book, string to, string output, string name, IProgress<double> progress, CancellationToken ct)
+    {
+        switch (to)
+        {
+            case "pdf":
+                SheetPrinter.WritePdf(book, output, name, progress, ct);
+                break;
+            default:
+                throw new NotSupportedException(to);
+        }
+    }
+
+    private static Deck ReadDeck(string input, string from, CancellationToken ct) => from switch
+    {
+        "pptx" => PptxReader.Read(input, ct),
+        _ => throw new NotSupportedException(from),
+    };
+
+    private static void WriteDeck(Deck deck, string to, string output, IProgress<double> progress, CancellationToken ct)
+    {
+        switch (to)
+        {
+            case "pdf":
+                DeckPages.WritePdf(deck, output, progress, ct);
+                break;
+            default:
+                throw new NotSupportedException(to);
+        }
+    }
+
+    private sealed class Part(IProgress<double> whole, double from, double to) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(from + (value * (to - from)));
+    }
+}
