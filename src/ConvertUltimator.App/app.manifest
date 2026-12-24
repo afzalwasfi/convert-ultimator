@@ -3,7 +3,7 @@
   <!-- Windows only. Keep it: Avalonia needs it for transparency and DPI handling. -->
   <assemblyIdentity version="1.0.0.0" name="ConvertUltimator.Desktop" />
 
-  <!-- Run as the current user. The app asks to restart as administrator only when it needs to install. -->
+  <!-- Run as the current user. The app never needs more rights. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">

@@ -3,6 +3,7 @@ using ConvertUltimator.Core;
 using ConvertUltimator.Core.Engine;
 using ConvertUltimator.Core.Formats;
 using ImageMagick;
+using SkiaSharp;
 
 namespace ConvertUltimator.App.Services;
 
@@ -17,6 +18,9 @@ public sealed class Thumbnails : IDisposable
     private const int Kept = 400;
     private const int Workers = 2;
     private const long LargestFile = 80L * 1024 * 1024;
+
+    /// <summary>A few kilobytes can claim to be a picture that fills the memory, so the size is read first.</summary>
+    private const long MostPixels = 120_000_000;
 
     private readonly Lock _gate = new();
     private readonly Stack<(SourceFile File, CancellationToken Ct, Action<Bitmap?> Ready)> _waiting = new();
@@ -112,11 +116,35 @@ public sealed class Thumbnails : IDisposable
         }
     }
 
+    internal static bool IsSafe(Stream stream, FileFormat format)
+    {
+        long pixels;
+        if (format.Id is "heic" or "avif" or "tiff" or "jxl" or "tga")
+        {
+            var info = new MagickImageInfo(stream, new MagickReadSettings { Format = Kind(format) });
+            pixels = (long)info.Width * info.Height;
+        }
+        else
+        {
+            using var data = new SKManagedStream(stream);
+            using var codec = SKCodec.Create(data);
+            pixels = codec is null ? long.MaxValue : (long)codec.Info.Width * codec.Info.Height;
+        }
+
+        stream.Position = 0;
+        return pixels is > 0 and <= MostPixels;
+    }
+
     private Bitmap? Load(SourceFile file)
     {
         try
         {
             using var stream = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+            if (!IsSafe(stream, file.Format))
+            {
+                return null;
+            }
+
             try
             {
                 return Bitmap.DecodeToWidth(stream, Pixels, BitmapInterpolationMode.MediumQuality);

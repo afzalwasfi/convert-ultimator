@@ -243,6 +243,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    partial void OnScanTextChanged(string? value)
+    {
+        PrimaryCommand.NotifyCanExecuteChanged();
+        RetryCommand.NotifyCanExecuteChanged();
+    }
+
     [RelayCommand]
     private void CancelScan() => _scan?.Cancel();
 

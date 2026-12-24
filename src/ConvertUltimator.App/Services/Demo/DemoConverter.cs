@@ -81,7 +81,7 @@ public sealed class DemoConverter(string id, int maxParallel, TimeSpan perFile, 
         for (var i = 0; i <= 40; i++)
         {
             progress.Report(i / 40.0);
-            await Task.Delay(100, ct).ConfigureAwait(false);
+            await Task.Delay(perFile / 11, ct).ConfigureAwait(false);
         }
 
         _ready = true;
