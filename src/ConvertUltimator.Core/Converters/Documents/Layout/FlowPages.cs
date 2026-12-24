@@ -758,10 +758,11 @@ internal sealed class FlowPages
             Strip.DrawAll(_strips.Lay(Moved(Header(sheet), section, section.HeaderAt), width), page, section.Left, section.HeaderAt);
             var footer = _strips.Lay(Footer(sheet), width);
             var footerTop = section.PageHeight - section.FooterAt - Strip.Total(footer);
-            Strip.DrawAll(_strips.Lay(Moved(Footer(sheet), section, footerTop), width), page, section.Left, footerTop);
-
             page.Add(sheet.Under, 0, 0);
             page.Add(sheet.Main, 0, 0);
+
+            // After the text, so that it is also read and copied in this order.
+            Strip.DrawAll(_strips.Lay(Moved(Footer(sheet), section, footerTop), width), page, section.Left, footerTop);
             if (sheet.Notes.Count > 0)
             {
                 var y = sheet.Bottom - sheet.NotesHeight;
