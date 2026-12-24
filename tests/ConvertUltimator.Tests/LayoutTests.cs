@@ -153,6 +153,22 @@ public sealed class LayoutTests : IDisposable
     }
 
     [Fact]
+    public void Common_office_fonts_have_a_stand_in_everywhere()
+    {
+        var expected = OperatingSystem.IsWindows() ? "Calibri Cambria Arial Times New Roman Courier New" : "Carlito Caladea Liberation Sans Liberation Serif Liberation Mono";
+        var found = new[] { "Calibri", "Cambria", "Arial", "Times New Roman", "Courier New" }.Select(f => FontBook.Find(f)).ToList();
+        if (OperatingSystem.IsWindows() || !FontBook.Has("Calibri"))
+        {
+            Assert.All(found, f => Assert.Contains(f.FamilyName, expected, StringComparison.Ordinal));
+        }
+
+        Assert.All(new[] { "Calibri", "Arial", "Times New Roman" }, f => Assert.True(FontBook.Find(f, bold: true, italic: true) is { IsBold: true, IsItalic: true }));
+
+        // The same line breaks on both systems.
+        Assert.Equal([16, 31, 44, 54, 70, 82], new SetText([Text(Words)], Setting.Default).Lines(80).Select(l => l.End).Take(6));
+    }
+
+    [Fact]
     public void Many_documents_at_once_come_out_the_same()
     {
         var flow = new Flow([new Section([Paragraph(Many(20)), Paragraph("یہ اردو کا ایک نمونہ ہے 2026"), Paragraph("日本語のテキスト")])]);
