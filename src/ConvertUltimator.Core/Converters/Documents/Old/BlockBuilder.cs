@@ -7,8 +7,7 @@ namespace ConvertUltimator.Core.Converters.Documents.Old;
 /// Puts paragraphs into cells, cells into rows and rows into tables. Old Word files and RTF only have a stream of paragraphs with marks
 /// where cells and rows end, and each row says for itself where its cells are.
 /// </summary>
-/// <param name="larger">Of the room after one paragraph and before the next only the larger counts, as Word has done since 2000 unless a file says otherwise.</param>
-internal sealed class BlockBuilder(bool larger = false)
+internal sealed class BlockBuilder
 {
     private const int MostNested = 20;
 
@@ -25,6 +24,9 @@ internal sealed class BlockBuilder(bool larger = false)
     private bool _afterAuto;
 
     public int Depth => _levels.Count - 1;
+
+    /// <summary>How many cells of the row are done.</summary>
+    public int CellsDone => _levels.Peek().Cells.Count;
 
     public bool IsEmpty => _levels.All(l => l.Blocks.Count == 0 && l.Rows.Count == 0 && l.Cells.Count == 0);
 
@@ -144,16 +146,7 @@ internal sealed class BlockBuilder(bool larger = false)
         }
     }
 
-    private void Add(FlowBlock block)
-    {
-        var blocks = _levels.Peek().Blocks;
-        if (larger && block is FlowParagraph { Before: > 0 } next && blocks is [.., FlowParagraph { After: > 0 } last] && !((last.Snug || next.Snug) && last.Style == next.Style))
-        {
-            block = next with { Before = Math.Max(0, next.Before - last.After) };
-        }
-
-        blocks.Add(block);
-    }
+    private void Add(FlowBlock block) => _levels.Peek().Blocks.Add(block);
 
     private void EndFrame()
     {
@@ -323,7 +316,15 @@ internal sealed class BlockBuilder(bool larger = false)
             };
         }
 
-        return new FlowTable(columns, result) { Indent = grid.Count > 0 && first.Side == Side.Left ? grid[0] / 20f : 0, Side = first.Side, RightToLeft = first.RightToLeft, Float = place };
+        // Word can say where the text starts and not where the line around it is.
+        var indent = (first.Side, first.TextAt) switch
+        {
+            (Side.Left, { } at) when !first.RightToLeft => at - (first.Padding[0] ?? first.Gap),
+            (Side.Left, _) => grid.Count > 0 ? grid[0] : 0,
+            (Side.Right, not null) => -(first.Padding[2] ?? first.Gap),
+            _ => 0,
+        };
+        return new FlowTable(columns, result) { Indent = indent / 20f, Side = first.Side, RightToLeft = first.RightToLeft, Float = place };
     }
 
     /// <summary>The cells of a row that stand for themselves, with where they begin and end.</summary>

@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
+using ConvertUltimator.Core.Converters.Documents.Old.Art;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Old;
@@ -137,6 +139,13 @@ internal static class OfficeArt
             if ((name & 0x8000) != 0)
             {
                 var part = own.Part(more, value);
+                if (part.Length >= 6 && Art.ArtSettings.Lists.Contains(name & 0x3FFF) && part.U16(4) is var size && (long)part.U16(0) * (size == 0xFFF0 ? 4 : size) == part.Length)
+                {
+                    // Some lists don't count their first six bytes.
+                    part = own.Part(more, value + 6L);
+                    more += 6;
+                }
+
                 shape.Long[name & 0x3FFF] = part.Length <= MostPicture ? part.ToArray() : [];
                 more += value;
             }
@@ -238,27 +247,22 @@ internal static class OfficeArt
         return result;
     }
 
-    private static readonly Dictionary<int, string> Presets = new()
+    /// <summary>The form of a shape, for the part of this program that knows them all.</summary>
+    private static Art.ArtShape Form(ArtShape shape)
     {
-        [1] = "rect", [2] = "roundRect", [3] = "ellipse", [4] = "diamond", [5] = "triangle", [6] = "rtTriangle", [7] = "parallelogram", [8] = "trapezoid", [9] = "hexagon", [10] = "octagon",
-        [11] = "plus", [12] = "star5", [13] = "rightArrow", [15] = "homePlate", [16] = "cube", [19] = "arc", [20] = "line", [21] = "plaque", [22] = "can", [23] = "donut", [32] = "straightConnector1",
-        [33] = "bentConnector2", [34] = "bentConnector3", [35] = "bentConnector4", [36] = "bentConnector5", [37] = "curvedConnector2", [38] = "curvedConnector3", [39] = "curvedConnector4", [40] = "curvedConnector5",
-        [41] = "callout1", [42] = "callout2", [43] = "callout3", [44] = "accentCallout1", [45] = "accentCallout2", [46] = "accentCallout3", [47] = "borderCallout1", [48] = "borderCallout2", [49] = "borderCallout3",
-        [53] = "ribbon", [54] = "ribbon2", [55] = "chevron", [56] = "pentagon", [57] = "noSmoking", [58] = "star8", [59] = "star16", [60] = "star32", [61] = "wedgeRectCallout", [62] = "wedgeRoundRectCallout",
-        [63] = "wedgeEllipseCallout", [64] = "wave", [65] = "foldedCorner", [66] = "leftArrow", [67] = "downArrow", [68] = "upArrow", [69] = "leftRightArrow", [70] = "upDownArrow", [71] = "irregularSeal1",
-        [72] = "irregularSeal2", [73] = "lightningBolt", [74] = "heart", [76] = "quadArrow", [77] = "leftArrowCallout", [78] = "rightArrowCallout", [79] = "upArrowCallout", [80] = "downArrowCallout",
-        [81] = "leftRightArrowCallout", [82] = "upDownArrowCallout", [83] = "quadArrowCallout", [84] = "bevel", [85] = "leftBracket", [86] = "rightBracket", [87] = "leftBrace", [88] = "rightBrace",
-        [89] = "leftUpArrow", [90] = "bentUpArrow", [91] = "bentArrow", [92] = "star24", [93] = "stripedRightArrow", [94] = "notchedRightArrow", [95] = "blockArc", [96] = "smileyFace", [97] = "verticalScroll",
-        [98] = "horizontalScroll", [99] = "circularArrow", [101] = "uturnArrow", [102] = "curvedRightArrow", [103] = "curvedLeftArrow", [104] = "curvedUpArrow", [105] = "curvedDownArrow", [106] = "cloudCallout",
-        [107] = "ellipseRibbon", [108] = "ellipseRibbon2", [109] = "flowChartProcess", [110] = "flowChartDecision", [111] = "flowChartInputOutput", [112] = "flowChartPredefinedProcess",
-        [113] = "flowChartInternalStorage", [114] = "flowChartDocument", [115] = "flowChartMultidocument", [116] = "flowChartTerminator", [117] = "flowChartPreparation", [118] = "flowChartManualInput",
-        [119] = "flowChartManualOperation", [120] = "flowChartConnector", [121] = "flowChartPunchedCard", [122] = "flowChartPunchedTape", [123] = "flowChartSummingJunction", [124] = "flowChartOr",
-        [125] = "flowChartCollate", [126] = "flowChartSort", [127] = "flowChartExtract", [128] = "flowChartMerge", [130] = "flowChartOnlineStorage", [131] = "flowChartMagneticTape", [132] = "flowChartMagneticDisk",
-        [133] = "flowChartMagneticDrum", [134] = "flowChartDisplay", [135] = "flowChartDelay", [176] = "flowChartAlternateProcess", [177] = "flowChartOffpageConnector", [183] = "sun", [184] = "moon",
-        [185] = "bracketPair", [186] = "bracePair", [187] = "star4", [188] = "doubleWave",
-    };
+        var form = new Art.ArtShape { Type = shape.Type };
+        foreach (var (name, value) in shape.Settings)
+        {
+            form.Settings.Set(name, value, shape.Long.GetValueOrDefault(name));
+        }
 
-    public static string? Preset(int type) => Presets.GetValueOrDefault(type);
+        foreach (var (name, more) in shape.Long)
+        {
+            form.Settings.Set(name, shape.Settings.GetValueOrDefault(name), more);
+        }
+
+        return form;
+    }
 
     /// <param name="picture">Gives a picture by its number in the list of all pictures.</param>
     /// <param name="text">Gives the text of a shape.</param>
@@ -266,7 +270,7 @@ internal static class OfficeArt
     {
         var own = shape.Settings;
         var isPicture = shape.Type == 75;
-        var isLine = shape.Type is 20 or (>= 32 and <= 40);
+        var isLine = ArtForms.IsLine(shape.Type);
         PicturePiece? image = null;
         if (own.TryGetValue(0x104, out var index) && index > 0)
         {
@@ -305,10 +309,11 @@ internal static class OfficeArt
         }
 
         var blocks = text(shape);
-        if (blocks.Count == 0 && Words(shape, 0xC0) is { Length: > 0 } art)
+        var form = isPicture || shape.IsGroup || shape.Type is 1 or 202 ? null : Form(shape);
+        var outline = form is null ? null : ArtForms.Of(form, width, height);
+        if (blocks.Count == 0 && form is not null && ArtWords.Of(form) is { } words && ArtWords.Outline(form, words, width, height) is { } letters)
         {
-            blocks = [Fancy(shape, art, width, height, fill)];
-            (fill, line) = (null, null);
+            outline = letters;
         }
 
         List<FloatPiece> parts = [];
@@ -333,7 +338,9 @@ internal static class OfficeArt
             Picture = image,
             Fill = fill,
             Line = line,
-            Preset = isPicture || shape.IsGroup || shape.Type is 0 or 1 or 202 ? null : Preset(shape.Type) ?? "rect",
+            Preset = outline is PresetOutline { Name: not "rect" } preset ? preset.Name : null,
+            Adjust = (outline as PresetOutline)?.Adjust,
+            Drawn = outline as PathOutline,
             FlipX = shape.FlipX,
             FlipY = shape.FlipY,
             Turn = turn,
@@ -382,32 +389,4 @@ internal static class OfficeArt
         : null;
 
     private static string? Words(ArtShape shape, int name) => shape.Long.TryGetValue(name, out var bytes) ? Encoding.Unicode.GetString(bytes).TrimEnd('\0') : null;
-
-    /// <summary>WordArt: letters as big as their box.</summary>
-    private static FlowParagraph Fancy(ArtShape shape, string text, float width, float height, SKColor? color)
-    {
-        var lines = text.Split(['\r', '\n', '\v'], StringSplitOptions.RemoveEmptyEntries);
-        var look = new Look
-        {
-            Font = Words(shape, 0xC5) ?? "Arial Black",
-            Size = 100,
-            Color = color ?? SKColors.Black,
-            Bold = Flag(shape.Settings, 0xFF, 5, false),
-            Italic = Flag(shape.Settings, 0xFF, 4, false),
-        };
-        var widest = lines.Select(l => new SetText([new TextPiece(l, look)], Setting.Default, look).Widths().Most).DefaultIfEmpty(0).Max();
-        look = look with { Size = Math.Clamp(Math.Min(widest > 0 ? 97 * width / widest : 36, height / Math.Max(1, lines.Length) / 1.25f), 4, 400) };
-        var pieces = new List<Piece>();
-        foreach (var line in lines)
-        {
-            if (pieces.Count > 0)
-            {
-                pieces.Add(new LinePiece(look));
-            }
-
-            pieces.Add(new TextPiece(line, look));
-        }
-
-        return new FlowParagraph(pieces) { End = look, Setting = new Setting { Side = Side.Center } };
-    }
 }

@@ -175,8 +175,8 @@ internal sealed record LetterStyle
 
     public bool Is(int bit) => (Marks & Known & (1u << bit)) != 0;
 
-    /// <summary>Which of the extra settings of the text these letters belong to, if any.</summary>
-    public int? Extra => (Known & 0x3C00) != 0 ? (int)(Marks >> 10 & 15) : null;
+    /// <summary>Which of the extra settings of the text these letters belong to.</summary>
+    public int Extra => (Known & 0x3C00) != 0 ? (int)(Marks >> 10 & 15) : 0;
 
     public LetterStyle Over(LetterStyle? under) => under is null ? this : new()
     {
@@ -202,7 +202,13 @@ internal sealed record LetterStyle
         }
 
         var style = new LetterStyle { Known = mask & 0xFFFF };
-        style = style.Known != 0 ? style with { Marks = (uint)U(ref at, view) } : style;
+        if (style.Known != 0)
+        {
+            // Marks that are set count even when the file doesn't say that they do.
+            var marks = (uint)U(ref at, view);
+            style = style with { Marks = marks, Known = style.Known | (marks & 0x3FF) };
+        }
+
         style = Has(16) ? style with { Font = U(ref at, view) } : style;
         style = Has(21) ? style with { EastFont = U(ref at, view) } : style;
         at += Has(22) ? 2 : 0;

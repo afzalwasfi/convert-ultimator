@@ -13,7 +13,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img src="docs/screenshot-light.png" alt="A folder with pictures, videos, songs and documents, each kind with its own target format, and a button that says Convert 42 files" width="900">
+  <img src="docs/screenshot-light.png" alt="A folder with pictures, videos, songs and documents, each kind with its own target format, and a button that says Convert 45 files" width="900">
 </picture>
 
 </div>

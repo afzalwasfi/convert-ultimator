@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using ConvertUltimator.Core.Converters.Documents.Layout;
 using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Sheets;
@@ -139,29 +140,50 @@ internal static class XlsxDrawings
         var settings = Get(body, "bodyPr");
         var usual = theme.Read(Get(style, "fontRef")) ?? SKColors.Black;
         var thick = line?.Attribute("w") is null ? 0.75f : Math.Clamp(Points(line, "w"), 0.25f, 100);
-        return new ShapeItem(anchor, (string?)Get(shape, "prstGeom")?.Attribute("prst") ?? (e.Name.LocalName == "cxnSp" ? "line" : "rect"))
+        return new ShapeItem(anchor, new PresetOutline((string?)Get(shape, "prstGeom")?.Attribute("prst") ?? (e.Name.LocalName == "cxnSp" ? "line" : "rect"), Adjust(shape)))
         {
-            Fill = fill,
-            Line = edge,
-            Thick = thick,
-            Dashes = (string?)Get(line, "prstDash")?.Attribute("val") switch
+            Fill = fill is { } inside ? new SolidPaint(inside) : null,
+            Line = edge is not { } ink ? null : new Pen(thick, ink)
             {
-                null or "solid" => null,
-                "dot" or "sysDot" => [thick, thick * 2],
-                "lgDash" => [thick * 8, thick * 3],
-                "dashDot" or "sysDashDot" or "lgDashDot" => [thick * 4, thick * 3, thick, thick * 3],
-                _ => [thick * 4, thick * 3],
+                Dashes = (string?)Get(line, "prstDash")?.Attribute("val") switch
+                {
+                    null or "solid" => [],
+                    "dot" or "sysDot" => [1, 2],
+                    "lgDash" => [8, 3],
+                    "dashDot" or "sysDashDot" or "lgDashDot" => [4, 3, 1, 3],
+                    _ => [4, 3],
+                },
+                Start = Head("headEnd"),
+                End = Head("tailEnd"),
             },
             FlipAcross = XlsxStyles.Flag(form, "flipH") == true,
             FlipDown = XlsxStyles.Flag(form, "flipV") == true,
-            StartArrow = (string?)Get(line, "headEnd")?.Attribute("type") is not (null or "none"),
-            EndArrow = (string?)Get(line, "tailEnd")?.Attribute("type") is not (null or "none"),
             Upright = (string?)settings?.Attribute("anchor") switch { "ctr" => Upright.Center, "b" => Upright.Bottom, _ => Upright.Top },
             Inside = new SKRect(Inset("lIns", 7.2f), Inset("tIns", 3.6f), Inset("rIns", 7.2f), Inset("bIns", 3.6f)),
             Text = [.. (body?.Elements().Where(p => p.Name.LocalName == "p") ?? []).Take(1000).Select(p => Paragraph(p, usual, theme))],
         };
 
+        Arrow? Head(string name) => (string?)Get(line, name)?.Attribute("type") switch
+        {
+            null or "none" => null,
+            "arrow" => new Arrow(ArrowKind.Open),
+            "stealth" => new Arrow(ArrowKind.Stealth),
+            "diamond" => new Arrow(ArrowKind.Diamond),
+            "oval" => new Arrow(ArrowKind.Oval),
+            _ => new Arrow(ArrowKind.Triangle),
+        };
+
         float Inset(string name, float other) => settings?.Attribute(name) is null ? other : Points(settings, name);
+    }
+
+    /// <summary>How far the handles of a ready-made form were pulled.</summary>
+    private static Dictionary<string, double>? Adjust(XElement? shape)
+    {
+        var all = Get(Get(shape, "prstGeom"), "avLst")?.Elements().Take(20)
+            .Select(g => (Name: (string?)g.Attribute("name"), Formula: (string?)g.Attribute("fmla")))
+            .Where(g => g.Name is not null && g.Formula?.StartsWith("val ", StringComparison.Ordinal) == true && double.TryParse(g.Formula.AsSpan(4), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            .GroupBy(g => g.Name!).ToDictionary(g => g.Key, g => double.Parse(g.First().Formula.AsSpan(4), NumberStyles.Float, CultureInfo.InvariantCulture));
+        return all is { Count: > 0 } ? all : null;
     }
 
     private static ShapeText Paragraph(XElement p, SKColor usual, ThemeColors theme)

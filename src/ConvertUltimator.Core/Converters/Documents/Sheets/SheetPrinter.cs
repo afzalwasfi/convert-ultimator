@@ -224,7 +224,7 @@ internal static class SheetPrinter
         // Pages that only came about because cells far away have something in them say nothing.
         if (print.Areas.Count == 0 && pages.Count > 1)
         {
-            var full = Full(sheet, sizes, pages);
+            var full = Full(book, sheet, sizes, pages);
             pages = [.. pages.Where((_, i) => full[i])];
         }
 
@@ -232,26 +232,56 @@ internal static class SheetPrinter
     }
 
     /// <summary>Which of the pages have something on them.</summary>
-    private static bool[] Full(WorkSheet sheet, SheetSizes sizes, List<CellArea> pages)
+    private static bool[] Full(Workbook book, WorkSheet sheet, SheetSizes sizes, List<CellArea> pages)
     {
         var full = new bool[pages.Count];
+        var looks = book.Styles.ConvertAll(s => s.Shows);
         for (var i = 0; i < pages.Count; i++)
         {
             var page = pages[i];
             var at = sheet.Place(page.Row);
             for (var r = at < 0 ? ~at : at; !full[i] && r < sheet.Rows.Count && sheet.Rows[r].Index <= page.LastRow; r++)
             {
-                full[i] = sheet.Rows[r].Cells.Count > 0 && sheet.Rows[r].Cells[0].Column <= page.LastColumn && (sheet.Rows[r].Style > 0 || sheet.Rows[r].Cells[^1].Column + 20 >= page.Column);
+                full[i] = Shows(sheet.Rows[r], page);
             }
 
             if (!full[i])
             {
                 var place = new SKRect(sizes.Left(page.Column), (float)sizes.Top(page.Row), sizes.Left(page.LastColumn + 1), (float)sizes.Top(page.LastRow + 1));
-                full[i] = sheet.Items.Exists(item => sizes.Place(item.Anchor).IntersectsWith(place));
+                full[i] = sheet.Items.Exists(item => SheetSizes.Reach(sizes.Place(item.Anchor))?.IntersectsWith(place) == true);
             }
         }
 
         return full;
+
+        bool Shows(SheetRow row, CellArea page)
+        {
+            var at = row.Find(page.Column);
+            var from = at < 0 ? ~at : at;
+            for (var c = from; c < row.Cells.Count && row.Cells[c].Column <= page.LastColumn; c++)
+            {
+                if (row.Cells[c].Kind != CellKind.Empty || looks[row.Cells[c].Style])
+                {
+                    return true;
+                }
+            }
+
+            // Long text can come from a cell before the page.
+            for (var c = from - 1; c >= 0; c--)
+            {
+                if (row.Cells[c].Kind != CellKind.Empty)
+                {
+                    if (sizes.Spill(row, row.Cells[c]) > page.Column || (sizes.Merge(row.Index, row.Cells[c].Column) is { } merge && merge.LastColumn >= page.Column))
+                    {
+                        return true;
+                    }
+
+                    break;
+                }
+            }
+
+            return row.Style > 0 && looks[row.Style];
+        }
     }
 
     /// <summary>

@@ -211,6 +211,9 @@ internal sealed class RowState
     /// <summary>Where the row starts, from the edge of the text.</summary>
     public int Left { get; set; }
 
+    /// <summary>Where the text of the first cell starts, if the row says that.</summary>
+    public int? TextAt { get; set; }
+
     public int Gap { get; set; } = 108;
 
     /// <summary>Exact when negative.</summary>
@@ -244,6 +247,33 @@ internal sealed class RowState
     public FrameState? Frame { get; set; }
 
     public FrameState InFrame() => Frame ??= new FrameState { DownFrom = Reference.Margin };
+
+    /// <summary>For a row that is like the one before but for what comes now.</summary>
+    public RowState Copy()
+    {
+        var copy = new RowState
+        {
+            Left = Left,
+            TextAt = TextAt,
+            Gap = Gap,
+            Height = Height,
+            Header = Header,
+            KeepTogether = KeepTogether,
+            Side = Side,
+            RightToLeft = RightToLeft,
+            Fit = Fit,
+            Top = Top,
+            Right = Right,
+            Bottom = Bottom,
+            Start = Start,
+            Across = Across,
+            Down = Down,
+            Frame = Frame is null ? null : Frame with { },
+        };
+        copy.Cells.AddRange(Cells);
+        Padding.CopyTo(copy.Padding, 0);
+        return copy;
+    }
 }
 
 internal enum Merge
