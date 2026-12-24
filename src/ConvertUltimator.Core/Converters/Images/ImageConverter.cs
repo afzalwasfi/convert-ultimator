@@ -6,7 +6,7 @@ namespace ConvertUltimator.Core.Converters.Images;
 /// <summary>Pictures to pictures, and pictures to PDF, with Magick.NET.</summary>
 public sealed class ImageConverter(IAppLog log) : IConverter
 {
-    private static readonly TimeSpan LongestPicture = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan LongestPicture = TimeSpan.FromMinutes(10);
 
     private static readonly Lazy<IReadOnlySet<string>> Readable = new(() => Supported(f => f.SupportsReading));
     private static readonly Lazy<IReadOnlySet<string>> Writable = new(() => Supported(f => f.SupportsWriting));
@@ -16,7 +16,7 @@ public sealed class ImageConverter(IAppLog log) : IConverter
 
     public string Id => "images";
 
-    // The library works on one thread, so one picture for each core.
+    // Nearly all steps use one thread, so one picture for each core. AVIF uses more, but was still fastest this way when measured.
     public int MaxParallel { get; } = Math.Max(2, Environment.ProcessorCount);
 
     public EngineSetup? NeedsSetup => null;
@@ -141,8 +141,12 @@ public sealed class ImageConverter(IAppLog log) : IConverter
     {
         var to = request.To.Id;
         FixColours(image, to, source, request.Options.RemoveMetadata);
-        PictureResizer.Resize(image, size.CoverWidth, size.CoverHeight, ct);
-        if (size.CoverWidth != size.Width || size.CoverHeight != size.Height)
+        if (size.Changes)
+        {
+            PictureResizer.Resize(image, size.CoverWidth, size.CoverHeight, ct);
+        }
+
+        if (size.Changes && (size.CoverWidth != size.Width || size.CoverHeight != size.Height))
         {
             image.Crop((uint)size.Width, (uint)size.Height, Gravity.Center);
             image.ResetPage();

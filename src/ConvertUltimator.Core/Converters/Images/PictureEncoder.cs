@@ -174,6 +174,12 @@ internal sealed class PictureEncoder(string to, ConvertOptions options, Cancella
             return SaveIcon(frames);
         }
 
+        if (to == "gif" && frames.Count > 1)
+        {
+            using var packed = PackGif(frames, always ? 64 : fewerColours ? 128 : 256);
+            return Write(packed, quality, lossless);
+        }
+
         if (fewerColours && to is ("png" or "bmp" or "tga" or "gif") && FewerColours(frames, drawing, always) is { } reduced)
         {
             using (reduced)
@@ -269,11 +275,6 @@ internal sealed class PictureEncoder(string to, ConvertOptions options, Cancella
     /// <summary>A copy with at most 256 colours, or null when that would show.</summary>
     private MagickImageCollection? FewerColours(MagickImageCollection frames, bool drawing, bool always)
     {
-        if (to == "gif")
-        {
-            return FewerGifColours(frames);
-        }
-
         if (!always && drawing && Colours(frames[0], 256) <= 256)
         {
             // Already few enough; the encoder stores them as they are.
@@ -310,16 +311,27 @@ internal sealed class PictureEncoder(string to, ConvertOptions options, Cancella
         return [result];
     }
 
-    private static MagickImageCollection FewerGifColours(MagickImageCollection frames)
+    /// <summary>
+    /// Frames were made whole for resizing. This stores only what changes from one to the next again, without which a GIF grows many times.
+    /// </summary>
+    private MagickImageCollection PackGif(MagickImageCollection frames, int colours)
     {
         var result = new MagickImageCollection(frames.Select(f => f.Clone()));
-        foreach (var frame in result)
+        try
         {
-            // Patterned dithering stays still between frames, so unchanged areas pack well.
-            frame.Quantize(new QuantizeSettings { Colors = 96, DitherMethod = DitherMethod.No });
+            // The same colours for all frames and no dithering, so that still parts are exactly the same in each.
+            ct.ThrowIfCancellationRequested();
+            result.Quantize(new QuantizeSettings { Colors = (uint)colours, DitherMethod = DitherMethod.No });
+            ct.ThrowIfCancellationRequested();
+            result.OptimizePlus();
+            result.OptimizeTransparency();
+            return result;
         }
-
-        return result;
+        catch
+        {
+            result.Dispose();
+            throw;
+        }
     }
 
     /// <summary>All the usual sizes up to the picture's own, on a clear square so nothing is stretched.</summary>

@@ -482,13 +482,24 @@ public sealed class ImageTests : IDisposable
     [Fact]
     public async Task Compressing_a_png_uses_a_palette_only_when_it_does_not_show()
     {
-        // A soft gradient of one colour: thousands of colours that 256 can stand in for.
+        // Colours that 256 can't stand in for: kept exactly.
         using var photo = ImageSamples.Photo(700, 500);
-        photo.Quality = 95;
-        var noisy = photo.ToByteArray(MagickFormat.Png);
-        using (var same = Read(await One(noisy, "png", "png", new(Compress: true)), "png"))
+        using (var same = Read(await One(photo.ToByteArray(MagickFormat.Png), "png", "png", new(Compress: true)), "png"))
         {
-            Assert.True(same.Compare(photo, ErrorMetric.RootMeanSquared) <= 0.021);
+            Assert.Equal(0, same.Compare(photo, ErrorMetric.RootMeanSquared));
+        }
+
+        // Shades of one colour: thousands of combinations with grain, but 256 are plenty.
+        using var soft = ImageSamples.Photo(700, 500);
+        soft.Evaluate(Channels.Green, EvaluateOperator.Multiply, 0.1);
+        soft.Evaluate(Channels.Blue, EvaluateOperator.Multiply, 0.1);
+        var original = soft.ToByteArray(MagickFormat.Png);
+        var small = await One(original, "png", "png", new(Compress: true));
+        Assert.True(small.Length < original.Length * 0.7, $"{original.Length} to {small.Length}");
+        using (var reduced = Read(small, "png"))
+        {
+            Assert.Equal(ClassType.Pseudo, reduced.ClassType);
+            Assert.InRange(reduced.Compare(soft, ErrorMetric.RootMeanSquared), 0.0001, 0.021);
         }
 
         using var drawing = Read(await One(ImageSamples.File("svg"), "svg", "png", new(Compress: true)), "png");
@@ -518,6 +529,34 @@ public sealed class ImageTests : IDisposable
             using var image = Read(await File.ReadAllBytesAsync(output.Outputs[0], Token), to);
             Assert.Equal(shrinks, image.Width < 900);
         }
+    }
+
+    [Fact]
+    public async Task A_gif_does_not_grow_when_made_smaller()
+    {
+        // A still scene with one moving dot, stored as usual: only the changes.
+        using var scene = ImageSamples.Photo(320, 200);
+        using var dot = new MagickImage(MagickColors.Red, 30, 30);
+        using var frames = new MagickImageCollection();
+        for (var i = 0; i < 8; i++)
+        {
+            var frame = scene.Clone();
+            frame.Composite(dot, 10 + (i * 30), 80, CompositeOperator.Over);
+            frame.AnimationDelay = 10;
+            frames.Add(frame);
+        }
+
+        frames.Quantize(new QuantizeSettings { Colors = 256 });
+        frames.OptimizePlus();
+        var original = frames.ToByteArray(MagickFormat.Gif);
+        var small = await One(original, "gif", "gif", new(Compress: true));
+        var half = await One(original, "gif", "gif", new(Resize: ResizeMode.Percent, Width: 50));
+        Assert.True(small.Length < original.Length * 0.85 && half.Length < original.Length * 0.6, $"{original.Length} to {small.Length} and {half.Length}");
+        using var read = new MagickImageCollection(small, new MagickReadSettings { Format = MagickFormat.Gif });
+        read.Coalesce();
+        Assert.Equal(8, read.Count);
+        Assert.InRange(read[5].Compare(scene, ErrorMetric.RootMeanSquared), 0, 0.12);
+        Near((255, 0, 0), Pixel(read[5], 175 / 320.0, 95 / 200.0), 30);
     }
 
     [Theory]
@@ -610,13 +649,14 @@ public sealed class ImageTests : IDisposable
         var png = canary.ToByteArray(MagickFormat.Png);
         var place = Put("canary.png", png).Replace('\\', '/');
         Put("part.svg", Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'><rect id='a' width='100' height='100' fill='#ff00ff'/></svg>"));
+        Put("look.css", "rect { fill: #f0f }"u8.ToArray());
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
         var web = $"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}";
         var folder = Path.GetDirectoryName(place)!.Replace('\\', '/');
         var tricks = new List<string>
         {
-            $"<style>@import url('{web}/a.css'); rect {{ fill: url('file:///{folder}/part.svg#a') }}</style><rect width='100' height='100' fill-opacity='0'/>",
+            $"<style>@import url('{web}/a.css'); @import url('look.css'); @import url('file:///{folder}/look.css');</style><rect width='100' height='100' fill='none'/>",
             $"<xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='part.svg'/><xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='file:///{folder}/part.svg'/>",
             $"<use xlink:href='file:///{folder}/part.svg#a'/><use xlink:href='part.svg#a'/>",
         };
@@ -632,7 +672,7 @@ public sealed class ImageTests : IDisposable
             using var image = Read(await One(Encoding.UTF8.GetBytes(Drawing(trick)), "svg", "png"), "png");
             using var pixels = image.GetPixels();
             var seen = pixels.GetPixel(50, 50).ToColor()!;
-            Assert.False(seen is { A: > 0, R: > 100, B: > 100 }, $"{seen} from {trick}");
+            Assert.True(seen.A == 0, $"{seen} from {trick}");
         }
 
         Assert.False(server.Pending(), "It went to the network.");
@@ -715,13 +755,17 @@ public sealed class ImageTests : IDisposable
     [Fact]
     public async Task Too_large_fails_in_words_and_at_once()
     {
-        // A small file that claims 90,000 x 90,000 pixels.
-        var png = ImageSamples.File("png");
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 90_000);
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 90_000);
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), Crc(png.AsSpan(12, 17)));
-        var bomb = await Assert.ThrowsAsync<ConversionException>(() => One(png, "png", "jpg"));
-        Assert.Contains("too large", bomb.Message);
+        // Small files that claim to be enormous.
+        foreach (var side in new[] { 90_000, 200_000 })
+        {
+            var png = ImageSamples.File("png");
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), side);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), side);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), Crc(png.AsSpan(12, 17)));
+            var bomb = await Assert.ThrowsAsync<ConversionException>(() => One(png, "png", "jpg"));
+            Assert.Contains("too large", bomb.Message);
+        }
+
         var svg = Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' width='99000' height='99000'/>");
         Assert.Contains("too large", (await Assert.ThrowsAsync<ConversionException>(() => One(svg, "svg", "png"))).Message);
         var wide = await Assert.ThrowsAsync<ConversionException>(() => One(ImageSamples.File("svg"), "svg", "webp", new(Resize: ResizeMode.Fill, Width: 20_000, Height: 10)));

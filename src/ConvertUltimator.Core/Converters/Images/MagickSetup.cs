@@ -56,13 +56,15 @@ public static class MagickSetup
         MagickNET.Initialize(files, folder);
 
         // Never fall back to the disk: a picture that doesn't fit has to fail, not fill the drive.
-        // ResourceLimits.Time is left alone on purpose: it counts for the whole program, so ImageConverter has its own clock.
         ResourceLimits.Memory = (ulong)(Budget + (Budget / 2));
         ResourceLimits.Area = ResourceLimits.Memory;
         ResourceLimits.Disk = 0;
         ResourceLimits.Width = PictureSource.MaxSide;
         ResourceLimits.Height = PictureSource.MaxSide;
         ResourceLimits.ListLength = 20_000;
+
+        // Counts for each picture. A little after ImageConverter has given up on it, so that a thread left behind ends as well.
+        ResourceLimits.Time = (ulong)(ImageConverter.LongestPicture + TimeSpan.FromMinutes(1)).TotalSeconds;
 
         try
         {

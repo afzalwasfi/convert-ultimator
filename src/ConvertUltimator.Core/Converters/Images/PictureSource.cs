@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
 using ConvertUltimator.Core.Formats;
@@ -115,7 +116,7 @@ internal sealed partial class PictureSource
 
         if (data.Length > 16 && data[4..].StartsWith("ftyp"u8))
         {
-            var brands = data[8..(int)Math.Clamp(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data), 16, (uint)Math.Min(data.Length, 256))];
+            var brands = data[8..(int)Math.Clamp(BinaryPrimitives.ReadUInt32BigEndian(data), 16, (uint)Math.Min(data.Length, 256))];
             return brands.StartsWith("crx "u8) ? MagickFormat.Dng
                 : brands.IndexOf("avif"u8) >= 0 || brands.IndexOf("avis"u8) >= 0 ? MagickFormat.Avif
                 : brands.IndexOf("hei"u8) >= 0 || brands.IndexOf("hev"u8) >= 0 || brands.IndexOf("mif1"u8) >= 0 ? MagickFormat.Heic
@@ -168,6 +169,13 @@ internal sealed partial class PictureSource
 
     private void Measure()
     {
+        // The library calls such a PNG damaged, which it is not.
+        if (Coder == MagickFormat.Png && Data.Length > 24
+            && Math.Max(BinaryPrimitives.ReadUInt32BigEndian(Data.AsSpan(16)), BinaryPrimitives.ReadUInt32BigEndian(Data.AsSpan(20))) > MaxSide)
+        {
+            throw new ConversionException(TooLarge);
+        }
+
         if (Coder is MagickFormat.Gif or MagickFormat.WebP or MagickFormat.Tiff or MagickFormat.Ico)
         {
             using var frames = new MagickImageCollection();
