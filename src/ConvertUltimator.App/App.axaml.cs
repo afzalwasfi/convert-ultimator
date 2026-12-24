@@ -48,7 +48,8 @@ public partial class App : Application
 
         // Demo and screenshots leave the user's settings alone, and always look the same.
         var store = new SettingsStore(AppPaths.SettingsFile, log, readOnly: options.IsScreenshot || options.Demo || options.TimingPath is not null);
-        var vm = new MainViewModel(new ConversionEngine(Converters.Create(options.Demo, log), log), log, store, options.Demo, Every);
+        var engine = new ConversionEngine(Converters.Create(options.Demo, log), log);
+        var vm = new MainViewModel(engine, log, store, options.Demo, Every);
         ApplyTheme(options.Theme ?? ToVariant(vm.Theme));
         vm.ThemeChanged += t => ApplyTheme(ToVariant(t));
 
@@ -78,6 +79,9 @@ public partial class App : Application
         {
             thumbnails.Dispose();
             demo?.Dispose();
+
+            // Off this thread, which no longer runs the messages an await would need.
+            Task.Run(async () => await engine.DisposeAsync()).Wait(TimeSpan.FromSeconds(5));
         };
 
         window.Opened += async (_, _) =>

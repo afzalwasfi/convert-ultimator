@@ -44,7 +44,7 @@ public static class CliApp
           convert-ultimator --version
 
         Options:
-          --to webp            the new format; with several, "--to jpg,mp4", each file gets the first that fits
+          --to webp            the new format; with several, "--to jpg,mp4", each file gets the one that suits it
           --out <folder>       save there instead of next to the originals
           --quality 80         1 (small) to 100 (best)
           --max-size 10MB      keep each file under this size
@@ -96,7 +96,8 @@ public static class CliApp
 
         try
         {
-            return await RunAsync(typed, createEngine(typed.Demo), output, error, ct);
+            await using var engine = createEngine(typed.Demo);
+            return await RunAsync(typed, engine, output, error, ct);
         }
         catch (OperationCanceledException)
         {

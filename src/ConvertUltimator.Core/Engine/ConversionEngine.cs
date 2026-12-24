@@ -31,13 +31,22 @@ public sealed record JobReport(SourceFile File, JobStage Stage, double Progress 
 /// Converts many files at once. Originals are only ever read, and an existing file is never overwritten:
 /// each result is made in a temporary folder and moved into place under a free name when it is complete.
 /// </summary>
-public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppLog log, string? tempRoot = null)
+public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppLog log, string? tempRoot = null) : IAsyncDisposable
 {
     private readonly string _tempRoot = tempRoot ?? Path.Combine(Path.GetTempPath(), "ConvertUltimator");
     private readonly Lock _naming = new();
     private int _cleaned;
 
     public IReadOnlyList<IConverter> Converters { get; } = converters;
+
+    /// <summary>Ends programs that a converter keeps running, such as LibreOffice.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var converter in Converters.OfType<IAsyncDisposable>())
+        {
+            await converter.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <summary>The best converter for this, or null when it can't be done.</summary>
     public IConverter? Pick(FileFormat from, FileFormat to, ConvertOptions options)
