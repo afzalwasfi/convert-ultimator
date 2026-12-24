@@ -72,6 +72,7 @@ Measured on a laptop with an Intel Core i5-8250U (8 threads), while it was also 
 | Job | Time |
 | --- | --- |
 | 200 generated photos of 12 megapixels to JPG, 1920 pixels wide | about 17 s |
+| 143 real Word, Excel and PowerPoint files to PDF | about 16 s |
 | PDF of 200 pages to Word | 2 to 7 s |
 | MOV to MP4, 720p | under a second; the video is copied without loss when it fits |
 | 16 songs of 3 minutes, WAV to MP3 | 13 to 20 s |
