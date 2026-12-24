@@ -202,7 +202,7 @@ internal sealed partial class DocxFlowWriter
             for (var i = 0; i < ListPlan.Most; i++)
             {
                 var level = plan.Levels[i];
-                text.Append(CultureInfo.InvariantCulture, $"<w:lvl w:ilvl=\"{i}\"><w:start w:val=\"{Math.Max(0, plan.Before[i] ?? level?.Start ?? 1)}\"/>");
+                text.Append(CultureInfo.InvariantCulture, $"<w:lvl w:ilvl=\"{i}\"><w:start w:val=\"{Math.Max(0, level?.Start ?? plan.Before[i] ?? 1)}\"/>");
                 if (level is null)
                 {
                     text.Append(CultureInfo.InvariantCulture, $"<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%{i + 1}.\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"{720 * (i + 1)}\" w:hanging=\"360\"/></w:pPr></w:lvl>");
