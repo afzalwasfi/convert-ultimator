@@ -659,6 +659,9 @@ public sealed class ImageTests : IDisposable
             $"<style>@import url('{web}/a.css'); @import url('look.css'); @import url('file:///{folder}/look.css');</style><rect width='100' height='100' fill='none'/>",
             $"<xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='part.svg'/><xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='file:///{folder}/part.svg'/>",
             $"<use xlink:href='file:///{folder}/part.svg#a'/><use xlink:href='part.svg#a'/>",
+            $"<use xmlns:x='http://www.w3.org/1999/xlink' x:href = \"file:///{folder}/part.svg#a\"/><use xlink:href='&#102;ile:///{folder}/part.svg#a'/><use\nxlink:href\n=\n'\n file:///{folder}/part.svg#a'/>",
+            $"<filter id='f' x='0' y='0' width='1' height='1'><feImage xlink:href='file:///{place}'/></filter><rect width='100' height='100' filter='url(#f)'/>",
+            $"<rect width='100' height='100' fill='url(file:///{folder}/part.svg#a) none'/>",
         };
         foreach (var import in new[] { "@IMPORT", "&#64;import", "&#x0040;im&#112;ort", "@\\69mport", "@im\\70 ort" })
         {
@@ -677,6 +680,8 @@ public sealed class ImageTests : IDisposable
         var split = "<style>&at;import url('file:///" + folder + "/look.css'); @&im; url('file:///" + folder + "/look.css');</style><rect width='100' height='100' fill='none'/>";
         drawings.Add(Encoding.UTF8.GetBytes($"<?xml-stylesheet type='text/css' href='file:///{folder}/look.css'?>{plain}"));
         drawings.Add(Encoding.UTF8.GetBytes($"<!DOCTYPE svg [<!ENTITY at '@'><!ENTITY im 'import'>]>{Drawing(split)}"));
+        drawings.Add(Encoding.UTF8.GetBytes($"<!DOCTYPE svg [<!ATTLIST use xlink:href CDATA 'file:///{folder}/part.svg#a'>]>{Drawing("<use/>")}"));
+        drawings.Add(Encoding.UTF8.GetBytes($"<!DOCTYPE svg [<!ENTITY u \"<use xlink:href='file:///{folder}/part.svg#a'/>\">]>{Drawing("&u;")}"));
         drawings.Add([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<?xml version='1.0' encoding='UTF-16'?>" + Drawing(tricks[0]))]);
         foreach (var drawing in drawings)
         {
@@ -684,10 +689,16 @@ public sealed class ImageTests : IDisposable
             using var image = Read(await One(drawing, "svg", "png"), "png");
             using var pixels = image.GetPixels();
             var seen = pixels.GetPixel(50, 50).ToColor()!;
-            Assert.True(seen.A == 0, $"{seen} from {trick}");
+
+            // Everything outside is magenta. A shape whose colour was refused may be black.
+            Assert.True(seen.A == 0 || (seen.R < 50 && seen.B < 50), $"{seen} from {trick}");
         }
 
         Assert.False(server.Pending(), "It went to the network.");
+
+        // Links to a part of the same drawing go on working.
+        using var part = Read(await One(Encoding.UTF8.GetBytes(Drawing("<defs><linearGradient id='g'><stop offset='0' stop-color='#ff00ff'/></linearGradient><rect id='a' width='100' height='100' fill='url(#g)'/></defs><use xlink:href='#a'/>")), "svg", "png"), "png");
+        Near((255, 0, 255), Pixel(part, 0.5, 0.5));
 
         // The same picture inside the file is fine, which also shows that the checks above can fail.
         using var inside = Read(await One(Encoding.UTF8.GetBytes(Drawing($"<image xlink:href='data:image/png;base64,{System.Convert.ToBase64String(png)}' width='100' height='100'/>")), "svg", "png"), "png");

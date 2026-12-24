@@ -1,3 +1,4 @@
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Layout;
@@ -22,6 +23,9 @@ internal sealed record Flow(IReadOnlyList<Section> Sections)
     public SKColor? Paper { get; init; }
 
     public float DefaultTab { get; init; } = 36;
+
+    /// <summary>Between two paragraphs the larger distance counts, as on web pages, and not both together.</summary>
+    public bool LargerGap { get; init; }
 }
 
 internal enum SectionStart
@@ -53,6 +57,11 @@ internal sealed record Section(IReadOnlyList<FlowBlock> Blocks)
     public float HeaderAt { get; init; } = 36;
 
     public float FooterAt { get; init; } = 36;
+
+    /// <summary>Room that always stays between the header and the text, however high the header gets.</summary>
+    public float HeaderGap { get; init; }
+
+    public float FooterGap { get; init; }
 
     /// <summary>The width of each column and the gap after it. Empty for one column as wide as the page allows.</summary>
     public IReadOnlyList<(float Width, float Gap)> Columns { get; init; } = [];
@@ -230,6 +239,26 @@ internal sealed record FloatPiece(float Width, float Height) : Piece
 
     /// <summary>The box becomes as high as its text.</summary>
     public bool Grows { get; init; }
+
+    /// <summary>It stands in the text like a letter; its place and <see cref="Wrap"/> mean nothing then.</summary>
+    public bool InLine { get; init; }
+
+    /// <summary>The DrawingML name of its form, such as "ellipse" or "line", so that it can be written again. Null for a plain box.</summary>
+    public string? Preset { get; init; }
+
+    /// <summary>Values of the <see cref="Preset"/> that differ from the usual ones, such as "adj" to 25000.</summary>
+    public IReadOnlyDictionary<string, double>? Adjust { get; init; }
+
+    /// <summary>A form drawn point by point, used instead of the <see cref="Preset"/>.</summary>
+    public PathOutline? Drawn { get; init; }
+
+    /// <summary>The form is mirrored: for lines that go up instead of down.</summary>
+    public bool FlipX { get; init; }
+
+    public bool FlipY { get; init; }
+
+    /// <summary>Things that move and turn with it. <see cref="X"/> and <see cref="Y"/> of each count from its top left corner.</summary>
+    public IReadOnlyList<FloatPiece> Parts { get; init; } = [];
 }
 
 internal enum Reference

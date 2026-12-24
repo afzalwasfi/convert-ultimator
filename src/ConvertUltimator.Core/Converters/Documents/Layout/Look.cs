@@ -69,6 +69,9 @@ internal sealed record LinePiece(Look Look) : Piece;
 /// <param name="Draw">Gets the top left corner.</param>
 internal sealed record BoxPiece(float Width, float Height, float Below, Action<DrawnPage, float, float> Draw) : Piece;
 
+/// <summary>Nothing to see: remembers a place in the text, such as where a footnote belongs.</summary>
+internal sealed record MarkPiece(object Tag) : Piece;
+
 internal enum TabKind
 {
     Left,
@@ -122,6 +125,9 @@ internal sealed record Setting
     public IReadOnlyList<TabStop> Tabs { get; init; } = [];
 
     public float DefaultTab { get; init; } = 36;
+
+    /// <summary>In PowerPoint lines are 1.2 times as high as the size of their letters, whatever the font. Null for the height the font asks for.</summary>
+    public float? LetterHeight { get; init; }
 
     /// <summary>False keeps everything on one line however long it is.</summary>
     public bool Wrap { get; init; } = true;

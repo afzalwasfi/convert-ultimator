@@ -151,7 +151,7 @@ internal sealed partial class PictureSource
     /// <summary>This SVG reader knows only the older "xlink:href" spelling of links inside the drawing.</summary>
     private static byte[] PrepareSvg(byte[] data)
     {
-        data = WithoutSheets(data);
+        data = WithoutOutsideLinks(data);
         if (data.AsSpan().IndexOf(" href="u8) < 0 || data.AsSpan().IndexOf("xlink:href"u8) >= 0)
         {
             return data;
@@ -163,18 +163,13 @@ internal sealed partial class PictureSource
             : SvgStart().Replace(text, "$0 xmlns:xlink=\"http://www.w3.org/1999/xlink\"", 1));
     }
 
-    /// <summary>On Linux the reader opens style sheets named inside a drawing, even from other folders. A drawing may only use what it holds itself.</summary>
-    private static byte[] WithoutSheets(byte[] data)
+    /// <summary>On Linux the reader opens files that a drawing names, even from other folders. A drawing may only use what it holds itself.</summary>
+    private static byte[] WithoutOutsideLinks(byte[] data)
     {
         if (data is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
         {
             var wide = (data[0] == 0xFF ? Encoding.Unicode : Encoding.BigEndianUnicode).GetString(data, 2, data.Length - 2);
             data = Encoding.UTF8.GetBytes(Declaration().Replace(wide, string.Empty, 1));
-        }
-
-        if (data.AsSpan().IndexOfAny((byte)'@', (byte)'&') < 0 && data.AsSpan().IndexOf("<?xml-"u8) < 0)
-        {
-            return data;
         }
 
         // Latin-1 gives every byte back unchanged, whatever the real encoding is.
@@ -188,6 +183,8 @@ internal sealed partial class PictureSource
                 : m.Value;
         });
         clean = SheetImport().Replace(SheetLink().Replace(clean, string.Empty), "@-");
+        clean = OutsideLink().Replace(DefaultValues().Replace(clean, string.Empty), "$1$2#$2");
+        clean = OutsideAddress().Replace(clean, "url(#)");
         return ReferenceEquals(clean, text) || clean == text ? data : Encoding.Latin1.GetBytes(clean);
     }
 
@@ -199,6 +196,17 @@ internal sealed partial class PictureSource
 
     [GeneratedRegex(@"<\?xml-stylesheet.*?(?:\?>|$)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex SheetLink();
+
+    /// <summary>Any link that is not to a place in the drawing or to a picture written inside it.</summary>
+    [GeneratedRegex(@"(\bhref\s*=\s*)([""'])(?!\s*(?:\#|data:))[^""']*\2", RegexOptions.IgnoreCase)]
+    private static partial Regex OutsideLink();
+
+    [GeneratedRegex(@"url\(\s*(?:&quot;|&apos;|[""'])?(?!\s*(?:&quot;|&apos;|[""'\#]|data:))[^)]*\)", RegexOptions.IgnoreCase)]
+    private static partial Regex OutsideAddress();
+
+    /// <summary>Links can also be given to every element of a kind at once.</summary>
+    [GeneratedRegex(@"<!ATTLIST[^>]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex DefaultValues();
 
     /// <summary>Also when letters are written as codes, or come from an entity.</summary>
     [GeneratedRegex(@"@(?=import|[a-z]{0,6}[\\&""'])", RegexOptions.IgnoreCase)]

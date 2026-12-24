@@ -19,8 +19,6 @@ public sealed class TextConverter(IAppLog log) : IConverter
     /// <summary>All work and no waiting, so one for each core but one, which stays free for the window.</summary>
     public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
 
-    public EngineSetup? NeedsSetup => null;
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
         if (options.MergeIntoOne)
@@ -63,6 +61,14 @@ public sealed class TextConverter(IAppLog log) : IConverter
 
     private static ConversionOutput ConvertText(string input, string from, string to, string output, string name, CancellationToken ct)
     {
+        var document = ReadText(input, from, ct);
+        ct.ThrowIfCancellationRequested();
+        WriteText(document, to, output, name, ct);
+        return new ConversionOutput([output]);
+    }
+
+    internal static Document ReadText(string input, string from, CancellationToken ct)
+    {
         var document = from switch
         {
             "txt" => PlainText.Read(TextFile.Read(input)),
@@ -72,12 +78,11 @@ public sealed class TextConverter(IAppLog log) : IConverter
             "epub" => EpubReader.Read(input, ct),
             _ => throw new ArgumentException(from, nameof(from)),
         };
-        if (document.Blocks.Count == 0)
-        {
-            throw new ConversionException("There is no text in this file.");
-        }
+        return document.Blocks.Count > 0 ? document : throw new ConversionException("There is no text in this file.");
+    }
 
-        ct.ThrowIfCancellationRequested();
+    internal static void WriteText(Document document, string to, string output, string name, CancellationToken ct)
+    {
         switch (to)
         {
             case "docx":
@@ -96,8 +101,6 @@ public sealed class TextConverter(IAppLog log) : IConverter
                 });
                 break;
         }
-
-        return new ConversionOutput([output]);
     }
 
     private static void Save(string path, string text) => File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));

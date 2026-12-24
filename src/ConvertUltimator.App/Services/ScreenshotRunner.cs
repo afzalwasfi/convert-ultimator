@@ -113,11 +113,6 @@ internal static class ScreenshotRunner
                 Lane(FileKind.Images).Picker.IsOpen = true;
                 Lane(FileKind.Images).Picker.Query = state == ScreenshotState.PickerSearch ? "we" : string.Empty;
                 break;
-            case ScreenshotState.Setup:
-                Lane(FileKind.Documents).ToggleCommand.Execute(null);
-                _ = vm.Offers[0].InstallAsync();
-                await Task.Delay(1400);
-                break;
             case ScreenshotState.Settings:
                 vm.IsSettingsOpen = true;
                 break;
@@ -144,7 +139,6 @@ internal static class ScreenshotRunner
 
                 break;
             case ScreenshotState.Done or ScreenshotState.Failed:
-                await vm.Offers[0].InstallAsync();
                 await vm.StartAsync();
                 vm.ShowOnlyFailed = state == ScreenshotState.Failed;
                 break;

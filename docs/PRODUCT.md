@@ -34,7 +34,7 @@ Files are dragged from the file manager or added with a file or folder picker. A
 - Originals are only read. An existing file is never overwritten; a result gets a free name instead.
 - Results are saved next to the originals or in one chosen folder, with subfolders kept.
 - When compressing doesn't make a file smaller, nothing is saved for it.
-- Some conversions need a free program such as LibreOffice. The app says so, with the reason and the size, and sets it up only when asked.
+- The app does every conversion itself. Nobody has to install another program.
 - One damaged file never stops the rest. Every failure has a reason, and only the failed files can be tried again.
 
 ## Brand Commitments

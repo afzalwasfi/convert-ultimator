@@ -95,18 +95,8 @@ public interface IConverter
     /// <summary>How many files may be converted at the same time.</summary>
     int MaxParallel { get; }
 
-    /// <summary>The program that has to be set up first, or null when this can be used now.</summary>
-    EngineSetup? NeedsSetup { get; }
-
     /// <summary>0 when it can't; otherwise the converter with the highest number is used.</summary>
     int Score(FileFormat from, FileFormat to, ConvertOptions options);
 
     Task<ConversionOutput> ConvertAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct);
 }
-
-/// <summary>A free program that a converter needs, and how to get it.</summary>
-/// <param name="Name">"LibreOffice"</param>
-/// <param name="Reason">"needed for Word, Excel and PowerPoint files"</param>
-/// <param name="Size">"about 350 MB"</param>
-/// <param name="InstallAsync">Null when it can only be installed by hand.</param>
-public sealed record EngineSetup(string Name, string Reason, string Size, string Website, Func<IProgress<double>, CancellationToken, Task>? InstallAsync);

@@ -21,8 +21,6 @@ public sealed class EngineTests : IDisposable
 
         public int MaxParallel => 3;
 
-        public EngineSetup? NeedsSetup { get; init; }
-
         public int Score(FileFormat from, FileFormat to, ConvertOptions options) => 1;
 
         public async Task<ConversionOutput> ConvertAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)

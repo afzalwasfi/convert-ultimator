@@ -118,28 +118,6 @@
                   </Button>
                 </Grid>
               </Border>
-
-              <!-- A program that some files wait for -->
-              <ItemsControl ItemsSource="{Binding Offers}" IsVisible="{Binding IsEditable}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SetupOffer">
-                    <Border Classes="notice offer reveal" Margin="0,0,0,8">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="1" VerticalAlignment="Center">
-                          <TextBlock Classes="strong" Text="{Binding Title}" TextWrapping="Wrap" />
-                          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.failed="{Binding HasError}" AutomationProperties.LiveSetting="Polite" />
-                          <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,4" IsVisible="{Binding IsInstalling}" AutomationProperties.Name="{Binding Text}" />
-                        </StackPanel>
-                        <Panel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="{Binding ButtonText}" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" />
-                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="{Binding SiteText}" Command="{Binding OpenSiteCommand}" IsVisible="{Binding CanOpenSite}" />
-                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsInstalling}" />
-                        </Panel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
             </StackPanel>
               <ItemsControl x:Name="LaneList" ItemsSource="{Binding Lanes}">
                 <ItemsControl.ItemsPanel>

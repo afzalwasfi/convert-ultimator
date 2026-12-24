@@ -11,7 +11,6 @@ public enum StatusTone
     Done,
     Failed,
     Skipped,
-    Setup,
 }
 
 /// <summary>The state of a row as a small drawing. Its meaning is always in words beside it, too.</summary>
@@ -45,7 +44,6 @@ public sealed class StatusIcon : Control
             StatusTone.Done => ("IconCheck", "DoneBrush"),
             StatusTone.Failed => ("IconFailed", "FailedBrush"),
             StatusTone.Skipped => ("IconMinus", "MutedInkBrush"),
-            StatusTone.Setup => ("IconSetup", "MutedInkBrush"),
             _ => (null, string.Empty),
         };
         if (icon is null || !this.TryFindResource(icon, ActualThemeVariant, out var shape) || !this.TryFindResource(brush, ActualThemeVariant, out var ink))

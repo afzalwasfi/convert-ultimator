@@ -3,7 +3,7 @@
 ; Built by build.ps1, which passes:
 ;   /DAppVersion=1.2.3            version shown to the user
 ;   /DAppVersionNumeric=1.2.3     numeric version for the file version resource
-;   /DPublishDir=<abs path>       output of "dotnet publish -r win-x64"
+;   /DPublishDir=<abs path>       output of "dotnet publish -r win-x64", with FFmpeg in ffmpeg\
 ;
 ; Manual build from the repository root after publishing:
 ;   ISCC.exe /DAppVersion=1.0.0 installer\ConvertUltimator.iss

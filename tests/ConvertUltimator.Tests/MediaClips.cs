@@ -7,10 +7,16 @@ using ConvertUltimator.Core.Infrastructure;
 
 namespace ConvertUltimator.Tests;
 
-/// <summary>Small clips made once with FFmpeg and shared by all media tests. Without FFmpeg those tests are skipped.</summary>
+/// <summary>
+/// Small clips made once with FFmpeg and shared by all media tests. Without FFmpeg those tests are skipped.
+/// When CU_TEST_FFMPEG names a folder, only the copy in it is used and it has to be there: that is how the
+/// Windows build makes sure that the copy it ships is the one that was tested.
+/// </summary>
 public sealed class MediaClips : IDisposable
 {
     public const double Seconds = 1.2;
+
+    private static readonly string? Only = Environment.GetEnvironmentVariable("CU_TEST_FFMPEG") is { Length: > 0 } folder ? folder : null;
 
     private readonly string _folder = Directory.CreateTempSubdirectory("cu-media-").FullName;
     private readonly Lazy<Task> _made;
@@ -19,8 +25,8 @@ public sealed class MediaClips : IDisposable
 
     public MediaClips()
     {
-        Setup = new FfmpegSetup(Path.Combine(_folder, "data"), Path.Combine(_folder, "app"), Environment.GetEnvironmentVariable("PATH"));
-        Converter = new FfmpegConverter(new ProcessRunner(), Log, Setup);
+        Finder = new FfmpegFinder(Path.Combine(_folder, "app"), Only ?? Environment.GetEnvironmentVariable("PATH"));
+        Converter = new FfmpegConverter(new ProcessRunner(), Log, Finder);
         _made = new Lazy<Task>(MakeAllAsync);
     }
 
@@ -29,7 +35,19 @@ public sealed class MediaClips : IDisposable
 
     public Lines Log { get; } = new();
 
-    public FfmpegSetup Setup { get; }
+    public FfmpegFinder Finder { get; }
+
+    /// <summary>The programs that the tests use. Skips the test when there are none.</summary>
+    public FfmpegTools Tools
+    {
+        get
+        {
+            var tools = Finder.Find();
+            Assert.False(tools is null && Only is not null, $"FFmpeg is not in {Only}.");
+            Assert.SkipWhen(tools is null, "FFmpeg is not installed.");
+            return tools!;
+        }
+    }
 
     public FfmpegConverter Converter { get; }
 
@@ -61,7 +79,7 @@ public sealed class MediaClips : IDisposable
 
     public async Task<string> ClipAsync(string name)
     {
-        Assert.SkipWhen(Setup.Find() is null, "FFmpeg is not installed.");
+        _ = Tools;
         await _made.Value;
         return Path.Combine(_folder, name);
     }
@@ -75,9 +93,7 @@ public sealed class MediaClips : IDisposable
     /// <summary>Runs ffmpeg as it is, to make an unusual file.</summary>
     public async Task<string> MakeAsync(string path, params string[] arguments)
     {
-        var tools = Setup.Find();
-        Assert.SkipWhen(tools is null, "FFmpeg is not installed.");
-        var result = await Runner.RunAsync(tools!.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. arguments, path], TimeSpan.FromMinutes(1), CancellationToken.None);
+        var result = await Runner.RunAsync(Tools.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", .. arguments, path], TimeSpan.FromMinutes(1), CancellationToken.None);
         Assert.True(result.ExitCode == 0, $"{Path.GetFileName(path)}: {result.StandardError}");
         return path;
     }
@@ -85,14 +101,17 @@ public sealed class MediaClips : IDisposable
     /// <summary>Also decodes all of it, so a broken file can't pass.</summary>
     internal async Task<MediaInfo> ProbeAsync(string path)
     {
-        var result = await Runner.RunAsync(Setup.Find()!.Ffprobe, ["-v", "error", "-show_format", "-show_streams", "-count_packets", "-count_frames", "-of", "json", path], TimeSpan.FromMinutes(1), CancellationToken.None);
-        Assert.True(result.ExitCode == 0 && result.StandardError.Length == 0, $"{Path.GetFileName(path)}: {result.StandardError}");
+        var result = await Runner.RunAsync(Tools.Ffprobe, ["-v", "error", "-show_format", "-show_streams", "-count_packets", "-count_frames", "-of", "json", path], TimeSpan.FromMinutes(1), CancellationToken.None);
+
+        // Ubuntu's older ffprobe says this at the end of every WebM, also of its own.
+        var complaints = result.StandardError.Split('\n').Where(l => l.Trim().Length > 0 && !l.Contains("Error parsing Opus packet header", StringComparison.Ordinal));
+        Assert.True(result.ExitCode == 0 && !complaints.Any(), $"{Path.GetFileName(path)}: {result.StandardError}");
         return MediaInfo.Parse(result.StandardOutput);
     }
 
     /// <summary>All of what ffprobe says, for tags and chapters.</summary>
     public async Task<string> DescribeAsync(string path) =>
-        (await Runner.RunAsync(Setup.Find()!.Ffprobe, ["-v", "error", "-show_format", "-show_streams", "-show_chapters", "-of", "json", path], TimeSpan.FromMinutes(1), CancellationToken.None, outputEncoding: System.Text.Encoding.UTF8)).StandardOutput;
+        (await Runner.RunAsync(Tools.Ffprobe, ["-v", "error", "-show_format", "-show_streams", "-show_chapters", "-of", "json", path], TimeSpan.FromMinutes(1), CancellationToken.None, outputEncoding: System.Text.Encoding.UTF8)).StandardOutput;
 
     public async Task<(string Path, string? Note)> ConvertAsync(string input, string to, ConvertOptions? options = null, IProgress<double>? progress = null)
     {
@@ -116,7 +135,7 @@ public sealed class MediaClips : IDisposable
         await MakeAsync(At("song.wav"), [.. sound, "-ac", "2", .. tags]);
 
         // Ubuntu's FFmpeg can read phone sound but not write it. Then the song is silence made by hand.
-        var writesPhoneSound = (await Runner.RunAsync(Setup.Find()!.Ffmpeg, ["-hide_banner", "-encoders"], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput.Contains("libopencore_amrnb", StringComparison.Ordinal);
+        var writesPhoneSound = (await Runner.RunAsync(Tools.Ffmpeg, ["-hide_banner", "-encoders"], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput.Contains("libopencore_amrnb", StringComparison.Ordinal);
         string[] phone = writesPhoneSound ? ["-c:a", "libopencore_amrnb", "-b:a", "12.2k"] : ["-c:a", "aac"];
         if (writesPhoneSound)
         {

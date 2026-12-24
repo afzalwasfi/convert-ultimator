@@ -47,8 +47,6 @@ public sealed class WindowTests : IDisposable
 
         public int MaxParallel => 2;
 
-        public EngineSetup? NeedsSetup => null;
-
         public int Score(FileFormat from, FileFormat to, ConvertOptions options) => 1;
 
         public async Task<ConversionOutput> ConvertAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
@@ -91,7 +89,7 @@ public sealed class WindowTests : IDisposable
 
         // Nothing here can become the same thing except by luck, so every lane must offer something real.
         Assert.All(vm.Lanes, l => Assert.NotEmpty(l.Targets));
-        Assert.All(vm.Lanes, l => Assert.All(l.All, r => Assert.Contains(r.Decision.Verdict, new[] { Verdict.Ready, Verdict.NeedsSetup, Verdict.Already })));
+        Assert.All(vm.Lanes, l => Assert.All(l.All, r => Assert.Contains(r.Decision.Verdict, new[] { Verdict.Ready, Verdict.Already })));
         Assert.Equal(3, vm.Lanes.Sum(l => l.All.Count));
     }
 
@@ -264,39 +262,6 @@ public sealed class WindowTests : IDisposable
         await vm.StartAsync();
         Assert.Equal((20, 0), (vm.Totals.Done, vm.Totals.Pending));
         Assert.Equal(20, Directory.GetFiles(_folder, "*.jpg").Length);
-    }
-
-    [Fact]
-    public async Task A_missing_program_is_offered_and_never_set_up_by_itself()
-    {
-        var vm = Window();
-        await vm.AddAsync([Make("a.docx"), Make("b.txt")]);
-        var offer = Assert.Single(vm.Offers);
-        Assert.Equal(("LibreOffice", 1, "Set up LibreOffice"), (offer.Name, offer.Files, offer.ButtonText));
-        Assert.Contains("about 350 MB", offer.Text, StringComparison.Ordinal);
-        Assert.Equal("Convert 1 file", vm.PrimaryText);
-
-        await vm.StartAsync();
-        Assert.Equal((1, 1), (vm.Totals.Done, vm.Totals.Setup));
-        Assert.Single(vm.Offers);
-
-        await offer.InstallAsync();
-        Assert.Empty(vm.Offers);
-        await vm.StartAsync();
-        Assert.Equal(2, vm.Totals.Done);
-    }
-
-    [Fact]
-    public async Task A_failed_set_up_says_why_and_can_be_repeated()
-    {
-        var tries = 0;
-        var setup = new EngineSetup("Tool", "needed for this", "1 MB", "https://example.org", (_, _) => ++tries == 1 ? throw new IOException("socket 10054") : Task.CompletedTask);
-        var finished = 0;
-        var offer = new SetupOffer(setup, NullAppLog.Instance, () => finished++, _ => { });
-        await offer.InstallAsync();
-        Assert.Equal(("Try again", true, "Tool could not be set up. Check your internet connection and try again."), (offer.ButtonText, offer.CanInstall, offer.Text));
-        await offer.InstallAsync();
-        Assert.Equal((false, 2), (offer.HasError, finished));
     }
 
     [Fact]
