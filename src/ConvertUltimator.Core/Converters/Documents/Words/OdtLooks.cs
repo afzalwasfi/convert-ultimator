@@ -101,7 +101,7 @@ internal sealed class OdtLooks
         {
             // The two indents come first. Those of the list stay unless the paragraph has others.
             under = [.. under];
-            if (Same(level.Left, Start(paragraph.Setting)) && Same(level.First, paragraph.Setting.First))
+            if (paragraph.Border is null && Same(level.Left, Start(paragraph.Setting)) && Same(level.First, paragraph.Setting.First))
             {
                 (under[0], under[1]) = (own[0], own[1]);
             }
@@ -147,8 +147,11 @@ internal sealed class OdtLooks
     private static string[] Properties(FlowParagraph p)
     {
         var s = p.Setting;
-        var (start, end) = s.RightToLeft ? (s.Right, s.Left) : (s.Left, s.Right);
         var b = p.Border ?? Edges.None;
+
+        // The line and its distance count as a part of the margin here.
+        var (left, right) = (s.Left - Room(b.Left), s.Right - Room(b.Right));
+        var (start, end) = s.RightToLeft ? (right, left) : (left, right);
         return
         [
             $" fo:margin-left=\"{Length(start)}\"",
@@ -172,6 +175,8 @@ internal sealed class OdtLooks
             $" style:contextual-spacing=\"{(p.Snug ? "true" : "false")}\"",
         ];
     }
+
+    private static float Room(Edge edge) => edge.Width > 0 ? edge.Width + edge.Space : 0;
 
     private static string DocxHex(SKColor color) => "#" + DocxLooks.Hex(color);
 

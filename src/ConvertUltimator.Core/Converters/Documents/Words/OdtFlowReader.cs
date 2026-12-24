@@ -25,6 +25,9 @@ internal sealed partial class OdtFlowReader
     private readonly bool _gapAfterMark;
     private readonly OdtCounter _outline = new(0);
     private int _lists;
+
+    /// <summary>How many cells, boxes and notes are around the text.</summary>
+    private int _inside;
     private bool _evenAndOdd;
 
     /// <summary>Things that hang on a page and not on a paragraph, and the page they are on.</summary>
@@ -404,8 +407,14 @@ internal sealed partial class OdtFlowReader
     /// <summary>Goes through what stands one under the other.</summary>
     private void Walk(XElement parent, Sink sink, ListState? list, int depth)
     {
-        if (depth > MostDepth)
+        if (depth > MostDepth || _inside > FlowParts.MostInside)
         {
+            // Nobody nests things this deep on purpose, but the words stay.
+            if (Plain(parent.Value).Trim() is { Length: > 0 } words)
+            {
+                sink.Blocks.Add(new FlowParagraph([new TextPiece(words, LookOf(_styles.Find("paragraph", null).Text, Letters.Latin, null))]));
+            }
+
             return;
         }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Words;
@@ -14,6 +15,7 @@ internal sealed class WordTheme
     /// <param name="settings">Can swap light and dark, and names the languages that decide which fonts are meant.</param>
     public WordTheme(XElement? theme, XElement? settings)
     {
+        ForCharts = new ThemeColors(theme);
         var parts = theme.Child("themeElements");
         foreach (var color in parts.Child("clrScheme")?.Elements() ?? [])
         {
@@ -53,6 +55,9 @@ internal sealed class WordTheme
             }
         }
     }
+
+    /// <summary>The same design for the reader of charts.</summary>
+    public ThemeColors ForCharts { get; }
 
     public string? Font(string? name) => name is null ? null : _fonts.GetValueOrDefault(name);
 

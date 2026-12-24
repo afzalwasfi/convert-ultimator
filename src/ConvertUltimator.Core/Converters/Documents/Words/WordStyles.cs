@@ -423,7 +423,7 @@ internal sealed record ParagraphLook
 
         // In eighths of a point, except for pictures along the edge, which are shown as a line.
         var width = Math.Clamp(WordXml.Measure(border.Attr("sz"), 8) ?? 0.5f, 0.25f, 12);
-        var color = theme.Of(border) ?? SKColors.Black;
+        var color = theme.Of(border, "color") ?? SKColors.Black;
         var space = Math.Clamp(WordXml.Measure(border.Attr("space"), 1) ?? 0, 0, 100);
         return kind switch
         {
