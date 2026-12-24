@@ -86,7 +86,10 @@ public sealed class MediaClips : IDisposable
     internal async Task<MediaInfo> ProbeAsync(string path)
     {
         var result = await Runner.RunAsync(Setup.Find()!.Ffprobe, ["-v", "error", "-show_format", "-show_streams", "-count_packets", "-count_frames", "-of", "json", path], TimeSpan.FromMinutes(1), CancellationToken.None);
-        Assert.True(result.ExitCode == 0 && result.StandardError.Length == 0, $"{Path.GetFileName(path)}: {result.StandardError}");
+
+        // Ubuntu's older ffprobe says this at the end of every WebM, also of its own.
+        var complaints = result.StandardError.Split('\n').Where(l => l.Trim().Length > 0 && !l.Contains("Error parsing Opus packet header", StringComparison.Ordinal));
+        Assert.True(result.ExitCode == 0 && !complaints.Any(), $"{Path.GetFileName(path)}: {result.StandardError}");
         return MediaInfo.Parse(result.StandardOutput);
     }
 
