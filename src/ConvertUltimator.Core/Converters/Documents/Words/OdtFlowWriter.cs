@@ -13,7 +13,7 @@ internal sealed partial class OdtFlowWriter
     private const string Names = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" "
         + "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" "
         + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" "
-        + "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" office:version=\"1.3\"";
+        + "xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" office:version=\"1.3\"";
 
     private const int MostDepth = 40;
 
@@ -30,6 +30,9 @@ internal sealed partial class OdtFlowWriter
     private readonly Dictionary<FlowParts.Stored, string> _media = new(ReferenceEqualityComparer.Instance as IEqualityComparer<FlowParts.Stored>);
     private readonly Dictionary<string, (string Name, FlowParts.Stored Stored)> _files = [];
     private readonly HashSet<string> _marks = [];
+
+    /// <summary>Names of a paragraph that is not there any more; the next one gets them.</summary>
+    private readonly List<string> _waiting = [];
     private StringBuilder _out = new();
     private int _masterCount;
     private int _drawings;
@@ -82,7 +85,8 @@ internal sealed partial class OdtFlowWriter
         Add("content.xml", new StringBuilder($"<office:document-content {Names}>").Append(fonts).Append("<office:automatic-styles>").Append(_content.Text).Append("</office:automatic-styles><office:body><office:text>").Append(_out).Append("</office:text></office:body></office:document-content>"));
         Add("styles.xml", new StringBuilder($"<office:document-styles {Names}>").Append(fonts).Append("<office:styles>").Append(styles).Append("</office:styles><office:automatic-styles>").Append(_layouts).Append(_pages.Text).Append("</office:automatic-styles><office:master-styles>").Append(_masters).Append("</office:master-styles></office:document-styles>"));
         Add("settings.xml", new StringBuilder($"<office:document-settings {Names}><office:settings><config:config-item-set config:name=\"ooo:configuration-settings\">")
-            .Append(Setting("AddParaTableSpacing", !_flow.LargerGap)).Append(Setting("AddParaTableSpacingAtStart", true)).Append(Setting("TabsRelativeToIndent", true)).Append(Setting("NoGapAfterNoteNumber", true)).Append(Setting("AddParaSpacingToTableCells", true))
+            .Append(Setting("AddParaTableSpacing", !_flow.LargerGap)).Append(Setting("AddParaTableSpacingAtStart", true)).Append(Setting("TabsRelativeToIndent", true)).Append(Setting("NoGapAfterNoteNumber", true)).Append(Setting("AddParaSpacingToTableCells", true)).Append(Setting("AddParaLineSpacingToTableCells", true))
+            .Append(Setting("AddExternalLeading", true)).Append(Setting("AddVerticalFrameOffsets", true)).Append(Setting("PropLineSpacingShrinksFirstLine", true)).Append(Setting("CollapseEmptyCellPara", true))
             .Append(Setting("UseFormerLineSpacing", false)).Append(Setting("UseFormerObjectPositioning", false)).Append(Setting("UseFormerTextWrapping", false)).Append(Setting("UseOldNumbering", false)).Append(Setting("UseOldPrinterMetrics", false))
             .Append("</config:config-item-set></office:settings></office:document-settings>"));
         Add("meta.xml", new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<office:document-meta {Names}><office:meta><meta:generator>Convert Ultimator</meta:generator><dc:title>{Escape(_flow.Title ?? title)}</dc:title><meta:initial-creator>{Escape(_flow.Author ?? string.Empty)}</meta:initial-creator><dc:creator>{Escape(_flow.Author ?? string.Empty)}</dc:creator><meta:creation-date>{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}</meta:creation-date></office:meta></office:document-meta>")));
@@ -420,7 +424,23 @@ internal sealed partial class OdtFlowWriter
         {
             var isPage = paragraph.Pieces[cut] is NewPagePiece;
             var rest = paragraph.Pieces.Skip(cut + 1).ToList();
-            if (cut > 0 || use is not null || (_break.Length == 0 && _master.Length == 0 && isPage))
+            if (cut == 0 && _break.Length == 0 && _master.Length == 0 && !paragraph.NewPage)
+            {
+                // The whole paragraph goes to the new page.
+                _break = isPage ? " fo:break-before=\"page\"" : " fo:break-before=\"column\"";
+                if (rest.Count > 0 || use is not null)
+                {
+                    Paragraph(paragraph with { Pieces = rest }, depth, use);
+                }
+                else
+                {
+                    _waiting.AddRange(paragraph.Names);
+                }
+
+                return;
+            }
+
+            if (cut > 0 || _break.Length > 0 || _master.Length > 0 || paragraph.NewPage)
             {
                 Paragraph(paragraph with { Pieces = [.. paragraph.Pieces.Take(cut)], After = rest.Count > 0 ? 0 : paragraph.After, KeepWithNext = false }, depth, use);
             }
@@ -439,7 +459,9 @@ internal sealed partial class OdtFlowWriter
         var name = _looks.Paragraph(paragraph, style, _master, Break(paragraph.NewPage), level);
         var element = paragraph.Heading is > 0 and < 10 ? "h" : "p";
         _out.Append($"<text:{element} text:style-name=\"{name}\"{(element == "h" ? $" text:outline-level=\"{paragraph.Heading}\"" : string.Empty)}>");
-        foreach (var mark in paragraph.Names)
+        var names = _waiting.Count == 0 ? paragraph.Names : [.. _waiting, .. paragraph.Names];
+        _waiting.Clear();
+        foreach (var mark in names)
         {
             if (!mark.EndsWith("|outline", StringComparison.Ordinal) && _marks.Add(mark))
             {
