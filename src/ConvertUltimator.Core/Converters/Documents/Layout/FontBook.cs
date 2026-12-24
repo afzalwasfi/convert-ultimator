@@ -38,6 +38,11 @@ internal static class FontBook
         ["Tahoma"] = ["Verdana", "DejaVu Sans"],
     };
 
+    private static readonly (string Word, int Weight, int Width)[] Weights =
+    [
+        (" Thin", 100, 5), (" ExtraLight", 200, 5), (" SemiLight", 350, 5), (" Light", 300, 5), (" Medium", 500, 5), (" SemiBold", 600, 5), (" Demi", 600, 5), (" ExtraBold", 800, 5), (" Black", 900, 5), (" Heavy", 900, 5), (" Narrow", 400, 3), (" Condensed", 400, 3),
+    ];
+
     private static readonly string[] Serifs = ["Times New Roman", "Liberation Serif", "Tinos", "DejaVu Serif", "Noto Serif"];
     private static readonly string[] Monos = ["Courier New", "Liberation Mono", "Cousine", "DejaVu Sans Mono", "Noto Sans Mono"];
     private static readonly string[] Sans = ["Arial", "Liberation Sans", "Calibri", "Carlito", "DejaVu Sans", "Noto Sans"];
@@ -85,6 +90,11 @@ internal static class FontBook
 
     private static SKTypeface Search((string Family, bool Bold, bool Italic) wanted)
     {
+        if (Weighted(wanted.Family, wanted.Italic) is { } weighted)
+        {
+            return weighted;
+        }
+
         foreach (var name in Names(wanted.Family))
         {
             if (Shipped.TryGetValue((name.ToUpperInvariant(), wanted.Bold, wanted.Italic), out var shipped) && !Installed.Value.ContainsKey(name))
@@ -103,6 +113,31 @@ internal static class FontBook
         }
 
         return SKTypeface.Default;
+    }
+
+    /// <summary>Windows lists "Calibri Light" and "Arial Black" as weights of Calibri and Arial, not as families.</summary>
+    private static SKTypeface? Weighted(string family, bool italic)
+    {
+        if (Installed.Value.ContainsKey(family))
+        {
+            return null;
+        }
+
+        foreach (var (word, weight, width) in Weights)
+        {
+            if (family.EndsWith(word, StringComparison.OrdinalIgnoreCase) && Installed.Value.TryGetValue(family[..^word.Length], out var real))
+            {
+                var face = SKTypeface.FromFamilyName(real, new SKFontStyle(weight, width, italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright));
+                if (face is not null && Math.Abs(face.FontWeight - weight) <= 60 && Math.Abs(face.FontWidth - width) <= 1)
+                {
+                    return face;
+                }
+
+                face?.Dispose();
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<string> Names(string family)

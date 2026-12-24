@@ -1,3 +1,4 @@
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Layout;
@@ -56,6 +57,11 @@ internal sealed record Section(IReadOnlyList<FlowBlock> Blocks)
     public float HeaderAt { get; init; } = 36;
 
     public float FooterAt { get; init; } = 36;
+
+    /// <summary>Room that always stays between the header and the text, however high the header gets.</summary>
+    public float HeaderGap { get; init; }
+
+    public float FooterGap { get; init; }
 
     /// <summary>The width of each column and the gap after it. Empty for one column as wide as the page allows.</summary>
     public IReadOnlyList<(float Width, float Gap)> Columns { get; init; } = [];
@@ -239,6 +245,12 @@ internal sealed record FloatPiece(float Width, float Height) : Piece
 
     /// <summary>The DrawingML name of its form, such as "ellipse" or "line", so that it can be written again. Null for a plain box.</summary>
     public string? Preset { get; init; }
+
+    /// <summary>Values of the <see cref="Preset"/> that differ from the usual ones, such as "adj" to 25000.</summary>
+    public IReadOnlyDictionary<string, double>? Adjust { get; init; }
+
+    /// <summary>A form drawn point by point, used instead of the <see cref="Preset"/>.</summary>
+    public PathOutline? Drawn { get; init; }
 
     /// <summary>The form is mirrored: for lines that go up instead of down.</summary>
     public bool FlipX { get; init; }

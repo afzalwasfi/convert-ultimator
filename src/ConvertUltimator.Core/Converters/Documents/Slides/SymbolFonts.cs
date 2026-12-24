@@ -1,4 +1,6 @@
 using System.Text;
+using ConvertUltimator.Core.Converters.Documents.Layout;
+using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Slides;
 
@@ -34,6 +36,44 @@ internal static class SymbolFonts
 
     /// <summary>Greek letters and signs of the font Symbol, from 0x41 on.</summary>
     private static readonly Dictionary<int, string> Symbol = MakeSymbol();
+
+    /// <summary>Where the top and bottom of common bullets are in their own font, for letters of size 1. The rest reach from 0 to 0.73.</summary>
+    private static readonly Dictionary<(string Font, int Code), (float Top, float Bottom)> Reach = new()
+    {
+        [("WINGDINGS", 0x6C)] = (0.66f, 0.06f), [("WINGDINGS", 0x6E)] = (0.66f, 0.06f), [("WINGDINGS", 0x73)] = (0.58f, 0.16f), [("WINGDINGS", 0x74)] = (0.78f, -0.05f), [("WINGDINGS", 0x75)] = (0.78f, -0.05f), [("WINGDINGS", 0x77)] = (0.58f, 0.16f),
+        [("WINGDINGS", 0x9E)] = (0.44f, 0.28f), [("WINGDINGS", 0x9F)] = (0.52f, 0.2f), [("WINGDINGS", 0xA7)] = (0.52f, 0.2f), [("WINGDINGS", 0xF0)] = (0.67f, 0.05f), [("WINGDINGS", 0xFB)] = (0.61f, 0.14f), [("WINGDINGS", 0xFC)] = (0.77f, 0.11f),
+        [("WINGDINGS 2", 0x95)] = (0.42f, 0.31f), [("WINGDINGS 2", 0x96)] = (0.47f, 0.27f), [("WINGDINGS 2", 0x97)] = (0.56f, 0.16f), [("WINGDINGS 2", 0x9F)] = (0.42f, 0.31f), [("WINGDINGS 2", 0xA0)] = (0.47f, 0.27f), [("WINGDINGS 2", 0xA1)] = (0.56f, 0.16f), [("WINGDINGS 2", 0xAE)] = (0.64f, 0.08f),
+        [("WINGDINGS 3", 0x84)] = (0.69f, 0.05f), [("WEBDINGS", 0x34)] = (0.63f, 0), [("WEBDINGS", 0x3D)] = (0.59f, 0.02f), [("SYMBOL", 0xB7)] = (0.47f, 0.09f),
+    };
+
+    /// <summary>A bullet as an ordinary sign, in a size and height that make it look like the one in its own font.</summary>
+    public static (string Text, Look Look) Bullet(string sign, string? font, Look look)
+    {
+        var plain = Plain(sign, font);
+        if (plain.Length == 0 || !Rune.TryGetRuneAt(plain, 0, out var rune) || Rune.IsLetterOrDigit(rune) || Rune.IsWhiteSpace(rune))
+        {
+            return (plain, look);
+        }
+
+        var face = FontBook.Find(look.Font);
+        using var own = new SKFont(face);
+        if (!own.ContainsGlyph(rune.Value))
+        {
+            face = SKFontManager.Default.MatchCharacter(look.Font, rune.Value) ?? face;
+        }
+
+        using var letters = new SKFont(face, 1000) { LinearMetrics = true, Hinting = SKFontHinting.None };
+        letters.GetGlyphWidths([letters.GetGlyph(rune.Value)], out var bounds);
+        var (top, bottom) = (-bounds[0].Top / 1000, -bounds[0].Bottom / 1000);
+        var (wantTop, wantBottom) = Reach.GetValueOrDefault((font!.Trim().ToUpperInvariant(), sign[0] & 0xFF), (0.73f, 0));
+        if (top - bottom < 0.02f)
+        {
+            return (plain, look);
+        }
+
+        var scale = Math.Clamp((wantTop - wantBottom) / (top - bottom), 0.3f, 3);
+        return (plain, look with { Font = face.FamilyName, Size = look.Size * scale, Rise = look.Size * (((wantTop + wantBottom) / 2) - ((top + bottom) / 2 * scale)) });
+    }
 
     public static bool IsOne(string? font) => Table(font) is not null;
 

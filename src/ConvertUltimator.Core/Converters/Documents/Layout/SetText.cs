@@ -36,6 +36,8 @@ internal sealed class SetText
     private static readonly FontMapper Mapper = new BookMapper();
     private static readonly ConcurrentDictionary<SKTypeface, Heights> Metrics = new();
 
+    private static readonly ConcurrentDictionary<SKTypeface, (bool Bold, bool Italic)> Forms = new();
+
     private readonly Setting _setting;
     private readonly Look _end;
     private readonly bool _mixed;
@@ -219,6 +221,12 @@ internal sealed class SetText
         void Tall(SKTypeface face, float size, float rise)
         {
             var m = Metric(face);
+            if (_setting.LetterHeight is { } same)
+            {
+                var whole = -m.Ascent + m.Descent;
+                m = whole <= 0 ? new Heights(-same, 0, 0) : new Heights(m.Ascent * same / whole, m.Descent * same / whole, 0);
+            }
+
             up = Math.Max(up, (-m.Ascent * size) + rise);
             down = Math.Max(down, (m.Descent * size) - rise);
             lead = Math.Max(lead, m.Leading * size);
@@ -265,7 +273,8 @@ internal sealed class SetText
 
                 x += run.Width * look.Stretch;
                 var (text, clusters) = Said(run);
-                var glyphs = new GlyphRun(run.Face, look.Size, run.Glyphs, places, text, clusters, look.Color, look.Stretch, look.Bold && run.Face.FontWeight < 600, look.Italic && !run.Face.IsItalic);
+                var drawn = Forms.GetOrAdd(run.Face, FormOf);
+                var glyphs = new GlyphRun(run.Face, look.Size, run.Glyphs, places, text, clusters, look.Color, look.Stretch, look.Bold && !drawn.Bold, look.Italic && !drawn.Italic);
                 ink.Add((page, dx, y) => page.Add(glyphs, dx + from, y - look.Rise));
             }
 
@@ -559,6 +568,15 @@ internal sealed class SetText
         var m = font.Metrics;
         return new Heights(m.Ascent / 1000, m.Descent / 1000, Math.Max(0, m.Leading / 1000));
     });
+
+    /// <summary>Whether the letters in the font file are bold and slanted. Windows also says so for fonts that it would only make look like that itself.</summary>
+    private static (bool Bold, bool Italic) FormOf(SKTypeface face)
+    {
+        const uint Os2 = 0x4F532F32;
+        return face.TryGetTableData(Os2, out var table) && table.Length > 63
+            ? (((table[4] << 8) | table[5]) >= 600 || (table[63] & 0x20) != 0, (table[63] & 1) != 0 || (table[62] & 2) != 0)
+            : (face.FontWeight >= 600, face.IsItalic);
+    }
 
     private (string Text, uint[] Clusters) Said(Shaped run)
     {

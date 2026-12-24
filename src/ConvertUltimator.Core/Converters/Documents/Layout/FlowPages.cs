@@ -134,8 +134,8 @@ internal sealed class FlowPages
         var width = Math.Max(20, _section.PageWidth - _section.Left - _section.Right);
         var header = Strip.Total(_strips.Lay(Header(_sheet), width));
         var footer = Strip.Total(_strips.Lay(Footer(_sheet), width));
-        _sheet.Top = header > 0 && _section.Top >= 0 ? Math.Max(_section.Top, Math.Min(_section.HeaderAt + header, _section.PageHeight / 2)) : Math.Abs(_section.Top);
-        _sheet.Bottom = _section.PageHeight - (footer > 0 && _section.Bottom >= 0 ? Math.Max(_section.Bottom, Math.Min(_section.FooterAt + footer, _section.PageHeight / 2)) : Math.Abs(_section.Bottom));
+        _sheet.Top = header > 0 && _section.Top >= 0 ? Math.Max(_section.Top, Math.Min(_section.HeaderAt + header + _section.HeaderGap, _section.PageHeight / 2)) : Math.Abs(_section.Top);
+        _sheet.Bottom = _section.PageHeight - (footer > 0 && _section.Bottom >= 0 ? Math.Max(_section.Bottom, Math.Min(_section.FooterAt + footer + _section.FooterGap, _section.PageHeight / 2)) : Math.Abs(_section.Bottom));
         if (_sheet.Bottom - _sheet.Top < 40)
         {
             (_sheet.Top, _sheet.Bottom) = (0, _section.PageHeight);
@@ -504,7 +504,13 @@ internal sealed class FlowPages
             at = line.End;
         }
 
-        _y += FlowStrips.After(paragraph, next);
+        var after = FlowStrips.After(paragraph, next);
+        if (frame.JoinsBelow && _y + after + _strips.Before(next!, paragraph) is var to && to > _y && to < Bottom - 12)
+        {
+            frame.Draw(_sheet.Main, left, _y, to - _y, first: false, last: false);
+        }
+
+        _y += after;
         _sheet.Deepest = Math.Max(_sheet.Deepest, Math.Min(_y, _sheet.Bottom));
     }
 
