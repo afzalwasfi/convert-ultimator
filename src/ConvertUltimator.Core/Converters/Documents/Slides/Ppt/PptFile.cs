@@ -52,7 +52,8 @@ internal sealed class PptFile
         // Without a good hint the last edit is searched for, as it is near the end.
         if ((user is not { Length: >= 20 } || !result.Follow(new ByteView(user).U32(16))) && !result.Search())
         {
-            throw new ConversionException(user is null ? TooOld : Damaged);
+            // Newer files start with a record of kind 1000, also when their end is missing.
+            throw new ConversionException(user is null && !(bytes.Length >= 4 && new ByteView(bytes).U16(2) == 1000) ? TooOld : Damaged);
         }
 
         return result;

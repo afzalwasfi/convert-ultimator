@@ -434,7 +434,7 @@ internal sealed partial class DocxFlowReader
                         _pieces.AddRange(reader.Drawn(part, target, depth + nested + 1));
                         break;
                     case "AlternateContent":
-                        foreach (var inner in part.Flat().Take(1))
+                        foreach (var inner in WordXml.Choice(part).Flat().Take(1))
                         {
                             // The other form is there when this one leads to nothing.
                             var made = reader.Drawn(inner, target, depth + nested + 1);

@@ -297,14 +297,19 @@ internal sealed class ArtLook(ArtPictures pictures, Func<int, SKColor?>? scheme 
     }
 
     /// <summary>The picture with the brightness, contrast and see-through colour that the shape gives it.</summary>
-    public static byte[] Toned(byte[] picture, ArtSettings own)
+    public static byte[] Toned(byte[] picture, ArtSettings own, SKSize size)
     {
         float contrast = own.Fixed(0x108, 1), light = own.Get(0x109, 0) / 32768f;
         var clear = own.Get(0x107);
         bool gray = own.Is(0x13F, 2, false), hard = own.Is(0x13F, 1, false);
-        if ((contrast == 1 && light == 0 && clear is null && !gray && !hard) || Metafile.Load(picture) is not null)
+        if (contrast == 1 && light == 0 && clear is null && !gray && !hard)
         {
             return picture;
+        }
+
+        if (Metafile.Load(picture) is { } drawing)
+        {
+            picture = Dots(drawing, size) ?? picture;
         }
 
         using var data = SKData.CreateCopy(picture);
@@ -352,5 +357,29 @@ internal sealed class ArtLook(ArtPictures pictures, Func<int, SKColor?>? scheme 
         using var made = SKImage.FromPixelCopy(dots.Info, pixels);
         using var file = made?.Encode(SKEncodedImageFormat.Png, 100);
         return file?.ToArray() ?? picture;
+    }
+
+    /// <summary>Changing each colour of a drawing isn't possible, so a sharp picture of it is changed instead.</summary>
+    private static byte[]? Dots(Drawing drawing, SKSize size)
+    {
+        var scale = Math.Min(4, 2400 / Math.Max(1, Math.Max(size.Width, size.Height)));
+        var (width, height) = ((int)MathF.Ceiling(size.Width * scale), (int)MathF.Ceiling(size.Height * scale));
+        if (width < 1 || height < 1)
+        {
+            return null;
+        }
+
+        var page = new DrawnPage(size.Width, size.Height);
+        drawing.Draw(page, new SKRect(0, 0, size.Width, size.Height));
+        using var dots = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(dots))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.Scale(scale);
+            page.Draw(canvas, new Dictionary<SKTypeface, SKTypeface>());
+        }
+
+        using var file = dots.Encode(SKEncodedImageFormat.Png, 100);
+        return file?.ToArray();
     }
 }

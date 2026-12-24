@@ -5,6 +5,7 @@ using ConvertUltimator.Core.Converters.Documents.Office;
 using ConvertUltimator.Core.Converters.Documents.Old;
 using ConvertUltimator.Core.Converters.Documents.Sheets;
 using ConvertUltimator.Core.Converters.Documents.Slides;
+using ConvertUltimator.Core.Converters.Documents.Slides.Odp;
 using ConvertUltimator.Core.Converters.Documents.Slides.Ppt;
 using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
 using ConvertUltimator.Core.Converters.Documents.Tables;
@@ -186,6 +187,8 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
     {
         "docx" => DocxFlowReader.Read(input, ct),
         "doc" => DocReader.Read(input, ct),
+        "odt" => OdtFlowReader.Read(input, ct),
+        "rtf" => RtfReader.Read(input, ct),
         "txt" or "md" or "html" or "epub" => SimpleToFlow.Make(TextConverter.ReadText(input, from, ct), ct),
         _ => throw new NotSupportedException(from),
     };
@@ -198,6 +201,12 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
                 var pages = FlowPages.Lay(flow, new Part(progress, 0, 0.8), ct);
                 PdfPress.Write(pages, output, flow.Title is { Length: > 0 } title ? title : name, flow.Author, new Part(progress, 0.8, 1), ct);
                 break;
+            case "docx":
+                DocxFlowWriter.Write(flow, output, name, ct);
+                break;
+            case "odt":
+                OdtFlowWriter.Write(flow, output, name, ct);
+                break;
             case "txt" or "md" or "html" or "epub":
                 TextConverter.WriteText(FlowToSimple.Make(flow, ct), to, output, name, ct);
                 break;
@@ -209,6 +218,8 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
     private static Workbook ReadBook(string input, string from, CancellationToken ct) => from switch
     {
         "xlsx" => XlsxBook.Read(input, ct),
+        "xls" => XlsBook.Read(input, ct),
+        "ods" => OdsBook.Read(input, ct),
         _ => throw new NotSupportedException(from),
     };
 
@@ -228,6 +239,7 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
     {
         "pptx" => PptxReader.Read(input, ct),
         "ppt" => PptReader.Read(input, ct),
+        "odp" => OdpReader.Read(input, ct),
         _ => throw new NotSupportedException(from),
     };
 
@@ -237,6 +249,12 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         {
             case "pdf":
                 DeckPages.WritePdf(deck, output, progress, ct);
+                break;
+            case "pptx":
+                PptxWriter.Write(deck, output, ct);
+                break;
+            case "odp":
+                OdpWriter.Write(deck, output, ct);
                 break;
             default:
                 throw new NotSupportedException(to);
