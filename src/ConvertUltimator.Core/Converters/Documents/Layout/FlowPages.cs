@@ -504,7 +504,13 @@ internal sealed class FlowPages
             at = line.End;
         }
 
-        _y += FlowStrips.After(paragraph, next);
+        var after = FlowStrips.After(paragraph, next);
+        if (frame.JoinsBelow && _y + after + _strips.Before(next!, paragraph) is var to && to > _y && to < Bottom - 12)
+        {
+            frame.Draw(_sheet.Main, left, _y, to - _y, first: false, last: false);
+        }
+
+        _y += after;
         _sheet.Deepest = Math.Max(_sheet.Deepest, Math.Min(_y, _sheet.Bottom));
     }
 

@@ -139,7 +139,8 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         var gap = Before(paragraph, previous);
         if (gap > 0)
         {
-            strips.Add(Strip.Space(gap));
+            var joined = previous is null ? null : new ParagraphFrame(previous, null, paragraph, width);
+            strips.Add(joined is { JoinsBelow: true } ? new Strip(gap, (page, x, top) => joined.Draw(page, x, top, gap, first: false, last: false), Room: true) : Strip.Space(gap));
             y += gap;
         }
 
@@ -205,7 +206,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         var after = After(paragraph, next);
         if (after > 0)
         {
-            strips.Add(Strip.Space(after));
+            strips.Add(frame.JoinsBelow ? new Strip(after, (page, x, top) => frame.Draw(page, x, top, after, first: false, last: false), Room: true) : Strip.Space(after));
         }
     }
 
@@ -506,12 +507,16 @@ internal sealed class ParagraphFrame
         _joinsBelow = Same(paragraph, next);
         Above = _joinsAbove ? 0 : Room(paragraph.Border?.Top);
         Below = _joinsBelow ? 0 : Room(paragraph.Border?.Bottom);
+        JoinsBelow = _joinsBelow && paragraph.Border is not null;
     }
 
     /// <summary>Extra height for the line above and its distance.</summary>
     public float Above { get; }
 
     public float Below { get; }
+
+    /// <summary>The frame goes on in the next paragraph, and so over the room between them.</summary>
+    public bool JoinsBelow { get; }
 
     public void Draw(DrawnPage page, float x, float y, float height, bool first, bool last)
     {
