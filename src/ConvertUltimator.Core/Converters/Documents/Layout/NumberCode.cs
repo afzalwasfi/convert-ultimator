@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using SkiaSharp;
 
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Layout;
 
 /// <param name="Fill">Where a letter is repeated until the cell is full, or -1. In amounts this puts the currency on the left and the number on the right.</param>
 /// <param name="TooLong">A date before 1900: there is nothing sensible to show.</param>
@@ -112,15 +112,6 @@ internal sealed class NumberCode
     public bool IsPercent => _sections[0].Percents > 0;
 
     public bool IsGeneral => _sections[0].Any(Part.General);
-
-    public static ShownText Show(in SheetCell cell, string code, Workbook book) => cell.Kind switch
-    {
-        CellKind.Number => Get(code).Show(cell.Number, book.From1904, book.Culture),
-        CellKind.Text => Get(code).Show(cell.Text),
-        CellKind.Flag => new ShownText(cell.Number != 0 ? "TRUE" : "FALSE"),
-        CellKind.Error => new ShownText(cell.Text),
-        _ => new ShownText(string.Empty),
-    };
 
     public ShownText Show(string text)
     {

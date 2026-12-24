@@ -37,7 +37,7 @@ public sealed class FfmpegFinderTests : IDisposable
         Assert.Equal(Path.Combine(onPath, "ffmpeg" + Exe), finder.Find()!.Ffmpeg);
 
         // Half a copy is no copy.
-        var own = Put(Path.Combine(App, "ffmpeg"), both: false);
+        var own = Put(Path.Combine(App, "ffmpeg", "bin"), both: false);
         Assert.Equal(Path.Combine(onPath, "ffprobe" + Exe), finder.Find()!.Ffprobe);
         Put(own);
         Assert.Equal(new FfmpegTools(Path.Combine(own, "ffmpeg" + Exe), Path.Combine(own, "ffprobe" + Exe)), finder.Find());

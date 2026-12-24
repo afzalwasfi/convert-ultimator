@@ -7,7 +7,8 @@ namespace ConvertUltimator.Core.Converters.Documents.Old;
 /// Puts paragraphs into cells, cells into rows and rows into tables. Old Word files and RTF only have a stream of paragraphs with marks
 /// where cells and rows end, and each row says for itself where its cells are.
 /// </summary>
-internal sealed class BlockBuilder
+/// <param name="larger">Of the room after one paragraph and before the next only the larger counts, as Word has done since 2000 unless a file says otherwise.</param>
+internal sealed class BlockBuilder(bool larger = false)
 {
     private const int MostNested = 20;
 
@@ -59,6 +60,12 @@ internal sealed class BlockBuilder
 
     public void EndCell(int depth)
     {
+        if (depth < 1)
+        {
+            // A damaged table: its text goes on as paragraphs.
+            return;
+        }
+
         Enter(depth);
         var level = _levels.Peek();
         level.Cells.Add(level.Blocks);
@@ -68,6 +75,11 @@ internal sealed class BlockBuilder
 
     public void EndRow(int depth, RowState state)
     {
+        if (depth < 1)
+        {
+            return;
+        }
+
         Enter(depth);
         var level = _levels.Peek();
         if (level.Blocks.Count > 0)
@@ -132,7 +144,16 @@ internal sealed class BlockBuilder
         }
     }
 
-    private void Add(FlowBlock block) => _levels.Peek().Blocks.Add(block);
+    private void Add(FlowBlock block)
+    {
+        var blocks = _levels.Peek().Blocks;
+        if (larger && block is FlowParagraph { Before: > 0 } next && blocks is [.., FlowParagraph { After: > 0 } last] && !((last.Snug || next.Snug) && last.Style == next.Style))
+        {
+            block = next with { Before = Math.Max(0, next.Before - last.After) };
+        }
+
+        blocks.Add(block);
+    }
 
     private void EndFrame()
     {

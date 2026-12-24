@@ -47,6 +47,22 @@ internal sealed record FieldCode(string Name, IReadOnlyList<string> Words, IRead
         return new FieldCode(first, [.. words.Skip(1)], switches);
     }
 
+    /// <summary>The English name for the numbers that Word files give their fields, because the name itself is in the language of the user.</summary>
+    public static string? NameOf(int kind) => kind switch
+    {
+        0x03 => "REF",
+        0x05 or 0x48 => "NOTEREF",
+        0x1A => "NUMPAGES",
+        0x21 => "PAGE",
+        0x25 => "PAGEREF",
+        0x32 => "GOTOBUTTON",
+        0x33 => "MACROBUTTON",
+        0x39 => "SYMBOL",
+        0x47 => "FORMCHECKBOX",
+        0x58 => "HYPERLINK",
+        _ => null,
+    };
+
     /// <summary>Where a link leads: an address, or # and the name of a place in the document.</summary>
     public string? Link()
     {

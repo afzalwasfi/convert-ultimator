@@ -61,6 +61,21 @@ internal static class FontBook
     private static readonly Dictionary<(string Family, bool Bold, bool Italic), SKTypeface> Shipped = LoadShipped();
     private static readonly ConcurrentDictionary<(string Family, bool Bold, bool Italic), SKTypeface> Found = new();
 
+    private const int MostSuggested = 2000;
+
+    /// <summary>What documents say to use when a font is missing.</summary>
+    private static readonly ConcurrentDictionary<string, string> Suggested = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Remembers another font, or a common one of the same kind, for a font that isn't on this computer. Has to be called before the font is looked for.</summary>
+    public static void Suggest(string family, string other)
+    {
+        family = Clean(family);
+        if (!Has(family) && !Stand.ContainsKey(family) && Suggested.Count < MostSuggested)
+        {
+            Suggested.TryAdd(family, other);
+        }
+    }
+
     /// <summary>Never null. Ask the result whether it is bold: some fonts have no bold of their own.</summary>
     public static SKTypeface Find(string? family, bool bold = false, bool italic = false) =>
         Found.GetOrAdd((string.IsNullOrWhiteSpace(family) ? Default : Clean(family), bold, italic), Search);
@@ -131,6 +146,15 @@ internal static class FontBook
         foreach (var other in Stand.GetValueOrDefault(family, []))
         {
             yield return other;
+        }
+
+        if (Suggested.TryGetValue(family, out var suggested))
+        {
+            yield return suggested;
+            foreach (var other in Stand.GetValueOrDefault(suggested, []))
+            {
+                yield return other;
+            }
         }
 
         // "Roboto Medium" is a weight of Roboto.

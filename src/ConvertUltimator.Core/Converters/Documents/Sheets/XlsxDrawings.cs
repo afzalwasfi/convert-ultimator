@@ -15,7 +15,7 @@ internal static class XlsxDrawings
 
     /// <param name="bytes">Gets the file behind a relationship.</param>
     /// <param name="xml">Gets the part behind a relationship.</param>
-    public static void Read(XElement root, WorkSheet sheet, ThemeColors theme, Func<string, byte[]?> bytes, Func<string, XElement?> xml)
+    public static void Read(XElement root, WorkSheet sheet, ThemeColors theme, Func<string, byte[]?> bytes, Func<string, XElement?> xml, Func<string, IReadOnlyList<object?>?> cells)
     {
         var known = new Dictionary<string, (Drawing Image, byte[] Bytes)?>();
         foreach (var holder in root.Elements().SelectMany(Real).Take(MostItems))
@@ -63,7 +63,7 @@ internal static class XlsxDrawings
                     return image is { } found ? new PictureItem(anchor, found.Image, found.Bytes, new SKRect(Part(crop, "l"), Part(crop, "t"), Part(crop, "r"), Part(crop, "b"))) { Turn = (float)turn } : null;
                 case "graphicFrame":
                     var chart = e.Descendants().FirstOrDefault(c => c.Name.LocalName == "chart")?.Attributes().FirstOrDefault(a => a.Name.LocalName == "id")?.Value;
-                    return chart is not null && xml(chart) is { } space && ChartReader.Read(space, theme) is { } read ? new ChartItem(anchor, read, bytes(chart)) : null;
+                    return chart is not null && xml(chart) is { } space && ChartReader.Read(space, theme, cells) is { } read ? new ChartItem(anchor, read, bytes(chart)) : null;
                 case "sp" or "cxnSp":
                     return Shape(e, anchor, shape, form, theme) with { Turn = (float)turn };
                 case "grpSp" when depth < MostDepth:
