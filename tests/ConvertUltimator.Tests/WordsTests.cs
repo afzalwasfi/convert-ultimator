@@ -141,7 +141,7 @@ public sealed class WordsTests : IDisposable
         Assert.Equal(Lines(flow), Lines(copy));
         Assert.Equal(FlowPages.Lay(flow, null, Ct).Count, FlowPages.Lay(copy, null, Ct).Count);
 
-        static string[] Heads(Flow f) => [.. new[] { f.Sections[0].Header, f.Sections[0].FirstHeader, f.Sections[0].EvenHeader, f.Sections[0].Footer }.Select(h => string.Join('|', Lines(h)))];
+        static string[] Heads(Flow f) => [.. f.Sections.Select(s => string.Join(';', new[] { s.Header, s.FirstIsDifferent ? s.FirstHeader : null, s.EvenHeader, s.Footer, s.FirstIsDifferent ? s.FirstFooter : null, s.EvenFooter }.Select(h => string.Join('|', Lines(h)))))];
         Assert.Equal(Heads(flow), Heads(copy));
         foreach (var text in new[] { "Chapter", "Styled", "New count", "دائیں" })
         {
@@ -294,6 +294,30 @@ public sealed class WordsTests : IDisposable
         using var pdf = PdfDocument.Open(At("tall.pdf"));
         var words = string.Concat(pdf.GetPages().SelectMany(p => p.Letters).Select(l => l.Value));
         Assert.All(["Before", "Tallnote", "After"], w => Assert.Contains(w, words, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("docx")]
+    [InlineData("odt")]
+    public void Signs_of_old_fonts_become_letters(string format)
+    {
+        var look = Look.Default with { Font = "Monotype Sorts" };
+        var flow = new Flow([new Section([new FlowParagraph([new TextPiece("Ticked", Look.Default)]) { List = new ListMark("\uF033", look, 1, 0, false, 0, NumberKind.Decimal, ListFollow.Tab, Side.Left) }])]);
+        Assert.Equal(["✓ Ticked"], Lines(Through(flow, format)));
+    }
+
+    [Theory]
+    [InlineData(1, "true")]
+    [InlineData(2, "false")]
+    public void Endnotes_after_columns_dont_crash_the_reader(int columns, string continuous)
+    {
+        // LibreOffice goes down on this setting when the last page has columns.
+        var note = new NotePiece("i", Look.Default, [new FlowParagraph([new TextPiece("i Said", Look.Default)])], AtEnd: true);
+        var section = new Section([new FlowParagraph([new TextPiece("Text", Look.Default), note])]) { Columns = columns == 1 ? [] : [(200, 20), (200, 0)] };
+        OdtFlowWriter.Write(new Flow([section]), At("c.odt"), "c", Ct);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(At("c.odt"));
+        using var reader = new StreamReader(zip.GetEntry("settings.xml")!.Open());
+        Assert.Contains($"\"ContinuousEndnotes\" config:type=\"boolean\">{continuous}<", reader.ReadToEnd(), StringComparison.Ordinal);
     }
 
     [Fact]

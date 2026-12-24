@@ -86,7 +86,7 @@ internal sealed partial class OdtFlowWriter
         Add("styles.xml", new StringBuilder($"<office:document-styles {Names}>").Append(fonts).Append("<office:styles>").Append(styles).Append("</office:styles><office:automatic-styles>").Append(_layouts).Append(_pages.Text).Append("</office:automatic-styles><office:master-styles>").Append(_masters).Append("</office:master-styles></office:document-styles>"));
         Add("settings.xml", new StringBuilder($"<office:document-settings {Names}><office:settings><config:config-item-set config:name=\"ooo:configuration-settings\">")
             .Append(Setting("AddParaTableSpacing", !_flow.LargerGap)).Append(Setting("AddParaTableSpacingAtStart", true)).Append(Setting("TabsRelativeToIndent", true)).Append(Setting("NoGapAfterNoteNumber", true)).Append(Setting("AddParaSpacingToTableCells", true)).Append(Setting("AddParaLineSpacingToTableCells", true))
-            .Append(Setting("AddExternalLeading", true)).Append(Setting("AddVerticalFrameOffsets", true)).Append(Setting("PropLineSpacingShrinksFirstLine", true)).Append(Setting("CollapseEmptyCellPara", true)).Append(Setting("ContinuousEndnotes", true))
+            .Append(Setting("AddExternalLeading", true)).Append(Setting("AddVerticalFrameOffsets", true)).Append(Setting("PropLineSpacingShrinksFirstLine", true)).Append(Setting("CollapseEmptyCellPara", true)).Append(Setting("ContinuousEndnotes", ContinuousEndnotes()))
             .Append(Setting("UseFormerLineSpacing", false)).Append(Setting("UseFormerObjectPositioning", false)).Append(Setting("UseFormerTextWrapping", false)).Append(Setting("UseOldNumbering", false)).Append(Setting("UseOldPrinterMetrics", false))
             .Append("</config:config-item-set></office:settings></office:document-settings>"));
         Add("meta.xml", new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<office:document-meta {Names}><office:meta><meta:generator>Convert Ultimator</meta:generator><dc:title>{Escape(_flow.Title ?? title)}</dc:title><meta:initial-creator>{Escape(_flow.Author ?? string.Empty)}</meta:initial-creator><dc:creator>{Escape(_flow.Author ?? string.Empty)}</dc:creator><meta:creation-date>{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}</meta:creation-date></office:meta></office:document-meta>")));
@@ -112,6 +112,9 @@ internal sealed partial class OdtFlowWriter
             part.Write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             part.Write(text);
         }
+
+        // LibreOffice crashes when endnotes continue after a last page in columns, so there they get their own page.
+        bool ContinuousEndnotes() => _flow.Sections.Count > 0 && _flow.Sections[^1].Columns.Count < 2 && FlowParts.Paragraphs(_flow).Any(p => p.Pieces.Any(x => x is NotePiece { AtEnd: true }));
 
         static string Setting(string name, bool on) => $"<config:config-item config:name=\"{name}\" config:type=\"boolean\">{(on ? "true" : "false")}</config:config-item>";
     }
