@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+# Actions are pinned to full commit SHAs, with the release tag in a comment.
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The repository has no packages.lock.json, which setup-dotnet's own cache needs,
+      # so the NuGet folder is cached by the project files instead.
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      # The programs that the converters call, so that no test has to be skipped on Linux.
+      - name: Install FFmpeg and LibreOffice (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-noto-core > /dev/null
+
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --yes --no-progress
+
+      # dotnet test exits non-zero when any test fails, which fails the job.
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+  # The packages are built, installed and used on real files.
+  linux-packages:
+    name: Linux packages, end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build .deb and AppImage
+        run: bash packaging/linux/build-linux.sh
+
+      - name: Install the .deb
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install xvfb ./dist/*.deb
+
+      - name: Open the window
+        run: |
+          xvfb-run -a -s "-screen 0 1280x900x24" convert-ultimator --demo --theme light --screenshot shots/deb.png
+          chmod +x dist/*.AppImage
+          xvfb-run -a -s "-screen 0 1280x900x24" env APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --demo --theme dark --screenshot "$PWD/shots/appimage.png"
+
+      - name: Convert real files with the installed package
+        run: bash tests/linux/e2e.sh convert-ultimator
+
+      - name: Convert real files with the AppImage
+        run: APPIMAGE_EXTRACT_AND_RUN=1 bash tests/linux/e2e.sh "$(ls "$PWD"/dist/*.AppImage)"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-window
+          path: shots/
