@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Xml.Linq;
 using ConvertUltimator.Core.Converters.Documents.Layout;
 using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
@@ -274,10 +273,9 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
         return relation.Outside ? Uri.TryCreate(relation.Target, UriKind.Absolute, out _) ? relation.Target : null : facts.Jump(relation);
     }
 
-    /// <summary>Chinese, Japanese, Korean, Arabic and the like have fonts of their own next to the Latin one.</summary>
-    private void AddText(List<Piece> pieces, string text, Look look, XElement? own, Part part, List<Source> inherited)
+    private void AddText(List<Piece> pieces, string text, Look look, XElement? own, Part source, List<Source> inherited)
     {
-        var all = own is null ? inherited : [new Source(own, part), .. inherited];
+        var all = own is null ? inherited : [new Source(own, source), .. inherited];
         string? Face(string name) => all.Select(s => s.Element.Kid(name).Text("typeface")).FirstOrDefault(v => v is not null);
         if (_theme.Font(Face("sym")) is { } symbols && SymbolFonts.IsOne(symbols) && text.Any(c => c is >= '\uF000' and <= '\uF0FF'))
         {
@@ -291,42 +289,17 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
             return;
         }
 
-        var start = 0;
-        var script = 0;
-        for (var i = 0; i <= text.Length;)
+        foreach (var (part, kind) in Scripts.Split(text))
         {
-            var rune = i < text.Length ? Rune.TryGetRuneAt(text, i, out var there) ? there : Rune.ReplacementChar : default;
-            var now = i == text.Length ? -1 : Kind(rune.Value);
-            if (now != 0 && now != script)
+            var font = kind switch
             {
-                if (i > start)
-                {
-                    pieces.Add(new TextPiece(text[start..i], Faced(script)));
-                }
-
-                start = i;
-                script = now;
-            }
-
-            i += i < text.Length ? rune.Utf16SequenceLength : 1;
+                ScriptKind.Chinese => _theme.Font(Face("ea") ?? "+mn-ea", "Hans"),
+                ScriptKind.Japanese => _theme.Font(Face("ea") ?? "+mn-ea", "Jpan"),
+                ScriptKind.Korean => _theme.Font(Face("ea") ?? "+mn-ea", "Hang"),
+                ScriptKind.Complex => _theme.Font(Face("cs") ?? "+mn-cs", "Arab"),
+                _ => null,
+            };
+            pieces.Add(new TextPiece(part, font is null ? look : look with { Font = font }));
         }
-
-        Look Faced(int kind) => kind switch
-        {
-            2 or 3 or 4 when _theme.Font(Face("ea") ?? "+mn-ea", kind == 3 ? "Jpan" : kind == 4 ? "Hang" : "Hans") is { } east => look with { Font = east },
-            5 when _theme.Font(Face("cs") ?? "+mn-cs", "Arab") is { } complex => look with { Font = complex },
-            _ => look,
-        };
-
-        // 0 fits with whatever is around it, 1 has the Latin font.
-        static int Kind(int c) => c switch
-        {
-            ' ' or (>= 0x2000 and <= 0x206F) or (>= '0' and <= '9') => 0,
-            (>= 0x590 and <= 0x8FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFC) => 5,
-            >= 0x3040 and <= 0x30FF => 3,
-            (>= 0xAC00 and <= 0xD7A3) or (>= 0x1100 and <= 0x11FF) => 4,
-            (>= 0x2E80 and <= 0x9FFF) or (>= 0xF900 and <= 0xFAFF) or (>= 0xFF00 and <= 0xFFEF) or (>= 0x20000 and <= 0x3FFFF) => 2,
-            _ => 1,
-        };
     }
 }
