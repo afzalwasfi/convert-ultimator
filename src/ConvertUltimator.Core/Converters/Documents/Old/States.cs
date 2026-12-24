@@ -211,6 +211,9 @@ internal sealed class RowState
     /// <summary>Where the row starts, from the edge of the text.</summary>
     public int Left { get; set; }
 
+    /// <summary>Where the text of the first cell starts, if the row says that.</summary>
+    public int? TextAt { get; set; }
+
     public int Gap { get; set; } = 108;
 
     /// <summary>Exact when negative.</summary>
@@ -251,6 +254,7 @@ internal sealed class RowState
         var copy = new RowState
         {
             Left = Left,
+            TextAt = TextAt,
             Gap = Gap,
             Height = Height,
             Header = Header,

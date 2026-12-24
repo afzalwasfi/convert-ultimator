@@ -25,6 +25,9 @@ internal sealed class BlockBuilder
 
     public int Depth => _levels.Count - 1;
 
+    /// <summary>How many cells of the row are done.</summary>
+    public int CellsDone => _levels.Peek().Cells.Count;
+
     public bool IsEmpty => _levels.All(l => l.Blocks.Count == 0 && l.Rows.Count == 0 && l.Cells.Count == 0);
 
     public void Paragraph(FlowParagraph paragraph, ParagraphState state)
@@ -313,7 +316,15 @@ internal sealed class BlockBuilder
             };
         }
 
-        return new FlowTable(columns, result) { Indent = grid.Count > 0 && first.Side == Side.Left ? grid[0] / 20f : 0, Side = first.Side, RightToLeft = first.RightToLeft, Float = place };
+        // Word can say where the text starts and not where the line around it is.
+        var indent = (first.Side, first.TextAt) switch
+        {
+            (Side.Left, { } at) when !first.RightToLeft => at - (first.Padding[0] ?? first.Gap),
+            (Side.Left, _) => grid.Count > 0 ? grid[0] : 0,
+            (Side.Right, not null) => -(first.Padding[2] ?? first.Gap),
+            _ => 0,
+        };
+        return new FlowTable(columns, result) { Indent = indent / 20f, Side = first.Side, RightToLeft = first.RightToLeft, Float = place };
     }
 
     /// <summary>The cells of a row that stand for themselves, with where they begin and end.</summary>

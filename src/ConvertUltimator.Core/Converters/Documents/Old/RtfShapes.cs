@@ -154,6 +154,21 @@ internal sealed class RtfPicture
         return width > 0 && height > 0 ? new PicturePiece(bytes, width, height, Shape.Words(0x381) ?? "", cut, link, Shape.Turn) : null;
     }
 
+    /// <summary>A line from side to side is written as a picture without any data.</summary>
+    public FloatPiece? Rule(float room)
+    {
+        var own = Shape.Art.Settings;
+        if (!OfficeArt.Flag(own, 0x3BF, 11, false))
+        {
+            return null;
+        }
+
+        var percent = own.GetValueOrDefault(0x393, 1000u);
+        var width = own.GetValueOrDefault(0x396) is > 0 and < 31680 and var exact ? exact / 20f : room * (percent is > 0 and <= 1000 ? percent / 1000f : 1);
+        var height = Math.Clamp(own.GetValueOrDefault(0x395, 30u), 5, 3000) / 20f;
+        return OfficeArt.Float(Shape.Art, Math.Clamp(width, 1, 3168), height, _ => null, _ => []) with { InLine = true };
+    }
+
     private static double Scale(int percent) => percent is > 0 and < 100_000 ? percent / 100.0 : 1;
 
     private static float Part(int cut, double whole) => (float)Math.Clamp(cut / whole, 0, 0.99);
@@ -172,13 +187,14 @@ internal sealed class RtfShape
         ["dxWrapDistLeft"] = 0x384, ["dyWrapDistTop"] = 0x385, ["dxWrapDistRight"] = 0x386, ["dyWrapDistBottom"] = 0x387,
         ["posh"] = 0x38F, ["posrelh"] = 0x390, ["posv"] = 0x391, ["posrelv"] = 0x392,
         ["geoLeft"] = 0x140, ["geoTop"] = 0x141, ["geoRight"] = 0x142, ["geoBottom"] = 0x143, ["gtextSpacing"] = 0xC4,
+        ["pctHR"] = 0x393, ["alignHR"] = 0x394, ["dxHeightHR"] = 0x395, ["dxWidthHR"] = 0x396,
         ["adjustValue"] = 0x147, ["adjust2Value"] = 0x148, ["adjust3Value"] = 0x149, ["adjust4Value"] = 0x14A, ["adjust5Value"] = 0x14B, ["adjust6Value"] = 0x14C, ["adjust7Value"] = 0x14D, ["adjust8Value"] = 0x14E,
     };
 
     /// <summary>A yes or no: the number of the setting and the bit in it.</summary>
     private static readonly Dictionary<string, (int Number, int Bit)> Flags = new()
     {
-        ["fFitShapeToText"] = (0xBF, 1), ["gtextFBold"] = (0xFF, 5), ["gtextFItalic"] = (0xFF, 4), ["fGtext"] = (0xFF, 14), ["fFilled"] = (0x1BF, 4), ["fLine"] = (0x1FF, 3), ["fBehindDocument"] = (0x3BF, 5), ["fHidden"] = (0x3BF, 1),
+        ["fFitShapeToText"] = (0xBF, 1), ["gtextFBold"] = (0xFF, 5), ["gtextFItalic"] = (0xFF, 4), ["fGtext"] = (0xFF, 14), ["fFilled"] = (0x1BF, 4), ["fLine"] = (0x1FF, 3), ["fBehindDocument"] = (0x3BF, 5), ["fHidden"] = (0x3BF, 1), ["fHorizRule"] = (0x3BF, 11),
     };
 
     private int _left;

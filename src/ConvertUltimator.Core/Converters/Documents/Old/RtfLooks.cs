@@ -263,6 +263,13 @@ internal static class RtfLooks
             case "trleft":
                 state.Left = Math.Clamp(number, -31680, 31680);
                 return true;
+            case "tblind":
+                state.TextAt = Math.Clamp(number, -31680, 31680);
+                return true;
+            case "tblindtype":
+                // Other programs and older tables only have trleft right.
+                state.TextAt = number == 3 ? state.TextAt : null;
+                return true;
             case "trgaph":
                 state.Gap = Math.Clamp(number, 0, 3000);
                 return true;

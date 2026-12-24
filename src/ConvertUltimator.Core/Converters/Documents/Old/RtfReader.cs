@@ -709,7 +709,7 @@ internal sealed class RtfReader
             case "pict":
                 StartPicture(picture =>
                 {
-                    if (picture.Build(_story.Link) is { } piece)
+                    if (((Piece?)picture.Build(_story.Link) ?? picture.Rule(Room())) is { } piece)
                     {
                         _hadPicture = true;
                         Add(piece);
@@ -965,6 +965,20 @@ internal sealed class RtfReader
         }
 
         return true;
+    }
+
+    /// <summary>The width that text has here.</summary>
+    private float Room()
+    {
+        var state = _group.Paragraph;
+        var room = _section.PageWidth - _section.Left - _section.Right - state.Start - state.End;
+        var (row, at) = (_story.Row, _story.Blocks.CellsDone);
+        if (state.Depth > 0 && at < row.Cells.Count)
+        {
+            room = row.Cells[at].End - (at > 0 ? row.Cells[at - 1].End : row.Left) - (row.Padding[0] ?? row.Gap) - (row.Padding[2] ?? row.Gap);
+        }
+
+        return Math.Clamp(room, 20, 31680) / 20f;
     }
 
     private void StartPicture(Action<RtfPicture> done)
@@ -1958,7 +1972,14 @@ internal sealed class RtfReader
             {
                 var digits = string.Concat(bare.SkipWhile(c => !char.IsAsciiDigit(c)).TakeWhile(char.IsAsciiDigit));
                 var ordered = story.OldList is { } old ? old.Format is not (23 or 255) : bare.Any(char.IsLetterOrDigit);
-                return new ListMark(bare, pieces.OfType<TextPiece>().First().Look, 1, Math.Clamp(_group.Paragraph.Level, 0, 8), ordered, int.TryParse(digits, out var number) ? number : 0, Follow: story.MarkHasTab ? ListFollow.Tab : ListFollow.Space);
+                var look = pieces.OfType<TextPiece>().First().Look;
+                if (bare == "•" && look.Font == "Times New Roman")
+                {
+                    // It comes from a sign font, where it is as large as Calibri's.
+                    look = look with { Font = "Calibri" };
+                }
+
+                return new ListMark(bare, look, 1, Math.Clamp(_group.Paragraph.Level, 0, 8), ordered, int.TryParse(digits, out var number) ? number : 0, Follow: story.MarkHasTab ? ListFollow.Tab : ListFollow.Space);
             }
 
             return null;
