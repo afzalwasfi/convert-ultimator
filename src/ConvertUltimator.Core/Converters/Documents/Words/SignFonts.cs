@@ -27,7 +27,13 @@ internal static class SignFonts
             (0x33, "◀ ▶ ▲ ▼ ⏪ ⏩ ⏮ ⏭ ⏸ ⏹ ⏺"),
             (0x61, "✔ 🚲 □ 🛡 📦 🚒 ■ 🚑 ℹ ✈ 🛰"),
             (0x6E, "● 🚢 🚓 ↻ ✖ ❓ 🚆 🚇 🚍 ⚑ ⃠ ⛔")),
+        ["Monotype Sorts"] = Dingbats,
+        ["Zapf Dingbats"] = Dingbats,
+        ["ZapfDingbats"] = Dingbats,
+        ["ITC Zapf Dingbats"] = Dingbats,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private static FrozenDictionary<int, string> Dingbats => Enumerable.Range(0x21, 0xDE).Where(c => Old.SymbolLetters.Dingbat(c) is not null).ToFrozenDictionary(c => c, c => Old.SymbolLetters.Dingbat(c)!.Value.ToString());
 
     public static bool Is(string? font) => font is not null && Fonts.ContainsKey(font);
 

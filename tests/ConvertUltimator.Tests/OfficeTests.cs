@@ -165,6 +165,8 @@ public abstract class OfficeTestBase : IDisposable
                 return await Words((await OfficeSamples.Convert(text, path, "txt", Folder)).Outputs[0]);
             case "xlsx":
                 return await Words((await OfficeSamples.Convert(text, path, "tsv", Folder)).Outputs[0]);
+            case "xls":
+                return await Words((await OfficeSamples.Convert(Office, path, "tsv", Folder)).Outputs[0]);
             case "pptx":
                 using (var slides = PresentationDocument.Open(path, false))
                 {
@@ -237,6 +239,14 @@ public sealed class OfficeTests : OfficeTestBase
     {
         var made = await OfficeSamples.Convert(Office, OfficeSamples.Write(Folder, name, content), to, Folder);
         Assert.Contains(expected, await File.ReadAllTextAsync(made.Outputs[0], Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Signs_of_old_fonts_become_letters_that_every_program_shows()
+    {
+        const string rtf = "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}{\\f1\\fcharset2 Monotype Sorts;}{\\f2\\fcharset2 Wingdings;}}{\\f1 3}{\\f2\\'fc} Fruit\\par}";
+        var made = await OfficeSamples.Convert(Office, OfficeSamples.Write(Folder, "signs.rtf", rtf), "txt", Folder);
+        Assert.Contains("\u2713\u2714 Fruit", await File.ReadAllTextAsync(made.Outputs[0], Ct), StringComparison.Ordinal);
     }
 
     [Fact]
