@@ -239,7 +239,7 @@ internal static partial class ParagraphBuilder
         }
 
         // A long line that stops in the middle of a sentence, on a page with too little text to see where lines end.
-        if (line.Glyphs.Count > 60 && (char.IsLetter(line.Glyphs[^1].Text[0]) || line.Glyphs[^1].Text == ",") && char.IsLower(next.Glyphs[0].Text[0]) && !IsCode(line))
+        if (line.Glyphs.Count > 60 && (char.IsLetter(line.Glyphs[^1].Text[0]) || line.Glyphs[^1].Text == ",") && char.IsLower(next.Glyphs[0].Text[0]) && !FontNames.IsMono(line.Glyphs[0].Style.Font))
         {
             return true;
         }
@@ -247,13 +247,6 @@ internal static partial class ParagraphBuilder
         var room = Edge(end, line) - EndOf(line);
         var space = TextOrder.IsUnspaced(next.Glyphs[0].Text[0]) ? 0.6 * line.Size : 0.2 * line.Size;
         return FirstWord(next) + space > room - 1;
-    }
-
-    /// <summary>In typewriter fonts every letter is as wide as the next.</summary>
-    private static bool IsCode(Line line)
-    {
-        var letters = line.Glyphs.Where(g => !g.IsSpace).Select(g => g.Right - g.Left).ToList();
-        return letters.Max() - letters.Min() < 0.02 * line.Size;
     }
 
     private static bool IsCentered(Line line, double left, double right) => line.Left - left > 8 && right - line.Right > 8 && Math.Abs(line.Left - left - (right - line.Right)) < Math.Max(4, 0.015 * (right - left));
