@@ -71,7 +71,7 @@ public sealed class PdfTests : IDisposable
             Assert.Equal(2, files.Count);
             foreach (var file in files)
             {
-                using var image = new MagickImage(file);
+                using var image = new MagickImage(OfficeSamples.Bytes(file));
                 Assert.InRange((int)image.Width, 1239, 1241);
                 Assert.InRange((int)image.Height, 1753, 1755);
                 Assert.Equal(to switch { "png" => MagickFormat.Png, "jpg" => MagickFormat.Jpeg, "webp" => MagickFormat.WebP, _ => MagickFormat.Tiff }, image.Format);
@@ -191,7 +191,7 @@ public sealed class PdfTests : IDisposable
     public async Task Pages_are_drawn_at_the_wanted_size(ResizeMode mode, int width, int height, int expectedWidth, int expectedHeight)
     {
         var (output, _) = await ConvertAsync("png", new ConvertOptions(Resize: mode, Width: width, Height: height), Sample());
-        using var image = new MagickImage(output.Outputs[0]);
+        using var image = new MagickImage(OfficeSamples.Bytes(output.Outputs[0]));
         Assert.InRange((int)image.Width, expectedWidth - 1, expectedWidth + 1);
         Assert.InRange((int)image.Height, expectedHeight - 1, expectedHeight + 1);
     }
@@ -200,7 +200,7 @@ public sealed class PdfTests : IDisposable
     public async Task Quality_draws_more_detail_and_a_wanted_size_less()
     {
         var source = Sample();
-        using var fine = new MagickImage((await ConvertAsync("jpg", new ConvertOptions(Quality: 100), source)).Output.Outputs[0]);
+        using var fine = new MagickImage(OfficeSamples.Bytes((await ConvertAsync("jpg", new ConvertOptions(Quality: 100), source)).Output.Outputs[0]));
         Assert.Equal(2480, (int)fine.Width, 2.0);
         var (small, _) = await ConvertAsync("jpg", new ConvertOptions(TargetBytes: 120_000), source);
         Assert.All(small.Outputs, o => Assert.InRange(new FileInfo(o).Length, 1000, 120_000));
@@ -249,8 +249,8 @@ public sealed class PdfTests : IDisposable
 
         // Chrome's reader sees the same page.
         var small = new ConvertOptions(Resize: ResizeMode.Percent, Width: 40);
-        using var before = new MagickImage((await ConvertAsync("png", small, source)).Path);
-        using var after = new MagickImage((await ConvertAsync("png", small, result)).Path);
+        using var before = new MagickImage(OfficeSamples.Bytes((await ConvertAsync("png", small, source)).Path));
+        using var after = new MagickImage(OfficeSamples.Bytes((await ConvertAsync("png", small, result)).Path));
         before.Blur(0, 2);
         after.Blur(0, 2);
         Assert.InRange(before.Compare(after, ErrorMetric.RootMeanSquared), 0, 0.03);
@@ -274,8 +274,8 @@ public sealed class PdfTests : IDisposable
         Assert.Equal(sources.SelectMany(PageTexts), PageTexts(result));
         var (pictures, _) = await ConvertAsync("png", null, result);
         Assert.Equal(4, pictures.Outputs.Count);
-        using var last = new MagickImage(pictures.Outputs[3]);
-        using var original = new MagickImage((await ConvertAsync("png", null, sources[2])).Path);
+        using var last = new MagickImage(OfficeSamples.Bytes(pictures.Outputs[3]));
+        using var original = new MagickImage(OfficeSamples.Bytes((await ConvertAsync("png", null, sources[2])).Path));
         Assert.Equal(0, last.Compare(original, ErrorMetric.Absolute));
         using var document = PdfDocument.Open(result);
         Assert.Equal("A test", document.Information.Title);

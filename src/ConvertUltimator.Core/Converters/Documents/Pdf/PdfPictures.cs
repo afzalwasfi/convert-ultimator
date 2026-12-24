@@ -156,7 +156,9 @@ internal static class PdfPictures
             image.Alpha(AlphaAction.Off);
             image.Density = new Density(DefaultDpi);
             image.Settings.Compression = CompressionMethod.Zip;
-            image.Write(path, MagickFormat.Tiff);
+            // Not by path: a file that native code opens stays locked for as long as an FFmpeg started meanwhile runs.
+            using var tiff = new FileStream(path, FileMode.Create, FileAccess.ReadWrite);
+            image.Write(tiff, MagickFormat.Tiff);
             return;
         }
 

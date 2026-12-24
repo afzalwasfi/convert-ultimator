@@ -59,7 +59,7 @@ internal sealed class PdfFixture : IDisposable
 
     public PdfFixture Picture(string path, float x, float y, float width, float height)
     {
-        using var image = SKImage.FromEncodedData(path);
+        using var image = SKImage.FromEncodedData(OfficeSamples.Bytes(path));
         Canvas.DrawImage(image, new SKRect(x, y, x + width, y + height), SKSamplingOptions.Default);
         return this;
     }

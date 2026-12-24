@@ -57,6 +57,9 @@ internal static class OfficeSamples
         ![A red box](data:image/png;base64,{Picture})
         """;
 
+    /// <summary>A file as bytes. Native code must not open it by path: FFmpeg started by another test would keep it locked.</summary>
+    public static byte[] Bytes(string path) => File.ReadAllBytes(path);
+
     public static byte[] Photo(int width, int height, MagickFormat format, int quality = 95)
     {
         ConvertUltimator.Core.Converters.Images.MagickSetup.Ensure();

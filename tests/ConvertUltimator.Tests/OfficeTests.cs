@@ -105,7 +105,7 @@ public abstract class OfficeTestBase : IDisposable
         if (FileFormats.Get(to).Group == FormatGroup.Image)
         {
             Assert.Equal(kind == FormatGroup.Presentation ? 2 : 1, kind == FormatGroup.Presentation ? made.Outputs.Count : Math.Min(1, made.Outputs.Count));
-            using var picture = new MagickImage(made.Outputs[0]);
+            using var picture = new MagickImage(OfficeSamples.Bytes(made.Outputs[0]));
             Assert.Equal(FileFormats.Get(to).Id, picture.Format switch { MagickFormat.Jpeg => "jpg", var f => f.ToString().ToLowerInvariant() });
             if (kind == FormatGroup.Presentation)
             {
@@ -221,7 +221,7 @@ public sealed class OfficeTests : OfficeTestBase
             {
                 var pdf = (await OfficeSamples.Convert(Office, OfficeSamples.Write(Folder, name, Page(link)), "pdf", Folder)).Outputs[0];
                 Assert.Contains("hello", (await Words(pdf)).Text, StringComparison.Ordinal);
-                using var picture = SKBitmap.Decode((await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), pdf, "png", Folder)).Outputs[0]);
+                using var picture = SKBitmap.Decode(await File.ReadAllBytesAsync((await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), pdf, "png", Folder)).Outputs[0], Ct));
                 Assert.DoesNotContain(picture.Pixels, p => p.Red > 180 && p.Green < 90 && p.Blue < 90);
             }
         }
@@ -286,7 +286,7 @@ public sealed class OfficeTests : OfficeTestBase
         var source = await Source("pptx");
         var fit = await OfficeSamples.Convert(Office, source, "jpg", Folder, new ConvertOptions(Resize: ResizeMode.Fit, Width: 800, Quality: 60));
         var fill = await OfficeSamples.Convert(Office, source, "png", Folder, new ConvertOptions(Resize: ResizeMode.Fill, Width: 500, Height: 500));
-        var (a, b) = (new MagickImageInfo(fit.Outputs[0]), new MagickImageInfo(fill.Outputs[0]));
+        var (a, b) = (new MagickImageInfo(OfficeSamples.Bytes(fit.Outputs[0])), new MagickImageInfo(OfficeSamples.Bytes(fill.Outputs[0])));
         Assert.Equal((800u, 450u, 500u, 500u), (a.Width, a.Height, b.Width, b.Height));
     }
 
