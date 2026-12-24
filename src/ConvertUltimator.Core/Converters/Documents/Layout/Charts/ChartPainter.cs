@@ -22,6 +22,9 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
     private int _count;
     private bool _onMarks;
 
+    /// <summary>The letters of the names along the axis: smaller than asked for when they would fill the chart.</summary>
+    private Look _names = chart.Across.Look;
+
     public void Draw()
     {
         page.Clip(area);
@@ -535,6 +538,7 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
             _across = FitAcross(_free.Width);
         }
 
+        FitNames();
         Place();
         Box(_plot, chart.Inside);
         Grid();
@@ -677,7 +681,7 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
     private float LabelsWide(ChartScale scale, ChartAxis axis) => axis.Hidden || axis.Labels == AxisLabels.None ? 0 : UpLabels(scale, axis).Select(l => Wide(l, axis.Look)).DefaultIfEmpty(0).Max();
 
     /// <summary>The widest name of a category, for lying columns.</summary>
-    private float NamesWide(float width) => chart.Across.Hidden || chart.Across.Labels == AxisLabels.None ? 0 : Math.Min(width * 0.4f, chart.Categories.Take(500).Select(c => Wide(c, chart.Across.Look)).DefaultIfEmpty(0).Max());
+    private float NamesWide(float width) => chart.Across.Hidden || chart.Across.Labels == AxisLabels.None ? 0 : Math.Min(width * 0.4f, chart.Categories.Take(500).Select(c => Wide(c, _names)).DefaultIfEmpty(0).Max());
 
     /// <summary>The axis with numbers stands on the far side when it crosses there, or when the other one runs backwards.</summary>
     private bool UpAtEnd() => chart.Up.AtEnd != (chart.Across.Reversed && !_numbers);
@@ -691,6 +695,52 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
         return [.. scale.Marks().Select(m => Number(m, format))];
     }
 
+    /// <summary>Long names in big letters would leave no room for the points.</summary>
+    private void FitNames()
+    {
+        if (_lying || _numbers || chart.Across.Hidden || chart.Categories.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < 6 && _names.Size > 5; i++)
+        {
+            var (turn, _, _) = Names(_free.Width * 0.9f);
+            var longest = chart.Categories.Take(2000).Max(c => Wide(c, _names));
+            if (turn == 0 || (turn == 90 ? longest : (longest + (Tall(_names) * 0.8f)) * 0.71f) <= MostNames)
+            {
+                return;
+            }
+
+            _names = _names with { Size = _names.Size * 0.88f };
+        }
+    }
+
+    /// <summary>How far down names may reach. A plot with a place of its own leaves what is under it.</summary>
+    private float MostNames => chart is { Place: { Width: > 0.05f, Height: > 0.05f } own, PlaceHasLabels: false } ? Math.Max(12, area.Bottom - Part(own).Bottom - 6) : area.Height * 0.3f;
+
+    /// <summary>The text cut off with dots where it gets too long.</summary>
+    private SetLine Short(string text, float most)
+    {
+        var line = Set(text, _names)[0];
+        if (line.Width <= most)
+        {
+            return line;
+        }
+
+        var keep = Math.Clamp((int)(text.Length * most / line.Width), 1, text.Length);
+        for (; keep > 1; keep--)
+        {
+            line = Set(text[..(keep - (char.IsHighSurrogate(text[keep - 1]) ? 1 : 0))].TrimEnd() + "\u2026", _names)[0];
+            if (line.Width <= most)
+            {
+                break;
+            }
+        }
+
+        return line;
+    }
+
     private float AcrossRoom(float width)
     {
         if (chart.Across.Hidden || chart.Across.Labels == AxisLabels.None)
@@ -698,22 +748,22 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
             return 3;
         }
 
-        var tall = Tall(chart.Across.Look);
+        var tall = Tall(_names);
         if (_numbers || chart.Categories.Count == 0)
         {
             return tall + 5;
         }
 
         var (turn, lines, _) = Names(width);
-        var longest = chart.Categories.Take(2000).Max(c => Wide(c, chart.Across.Look));
+        var longest = chart.Categories.Take(2000).Max(c => Wide(c, _names));
         var height = turn == 0 ? lines * tall : turn == 90 ? longest : (longest + tall) * 0.71f;
-        return Math.Min(height, area.Height * 0.4f) + 5 + (chart.Groups.Count * (tall + 2));
+        return Math.Min(height, turn == 0 ? area.Height * 0.4f : MostNames + 4) + 5 + (chart.Groups.Count * (tall + 2));
     }
 
     /// <summary>How the names under the axis fit: next to each other, on several lines, slanted or upright; and one of how many is shown.</summary>
     private (int Turn, int Lines, int Every) Names(float width)
     {
-        var look = chart.Across.Look;
+        var look = _names;
         var step = width / Math.Max(1, _onMarks ? _count - 1 : _count);
         var tall = Tall(look);
         if (chart.Across.Turn is { } asked && Math.Abs(asked) > 1)
@@ -819,12 +869,12 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
             return;
         }
 
-        var every = axis.Every ?? Math.Max(1, (int)Math.Ceiling(Tall(axis.Look) * 0.8f / (_plot.Height / _count)));
+        var every = axis.Every ?? Math.Max(1, (int)Math.Ceiling(Tall(_names) * 0.8f / (_plot.Height / _count)));
         var high = axis.Labels == AxisLabels.High;
         var from = high ? _plot.Right : axis.Labels == AxisLabels.Low ? _plot.Left : x;
         for (var i = 0; i < Math.Min(_count, chart.Categories.Count); i += every)
         {
-            var lines = Set(chart.Categories[i], axis.Look, Math.Max(20, high ? area.Right - from - 4 : from - area.Left - 6));
+            var lines = Set(chart.Categories[i], _names, Math.Max(20, high ? area.Right - from - 4 : from - area.Left - 6));
             var y = _plot.Bottom - (Along(i) * _plot.Height) - (lines.Sum(l => l.Height) / 2);
             foreach (var line in lines)
             {
@@ -837,7 +887,7 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
     private void NamesBelow(float level, bool atTop)
     {
         var axis = chart.Across;
-        var look = axis.Look;
+        var look = _names;
         Line(axis.Line, _plot.Left, level, _plot.Right, level);
         var above = _plot.Top - Tall(look) - 2;
         var top = axis.Labels == AxisLabels.High || (atTop && axis.Labels == AxisLabels.NextTo) ? above : (axis.Labels == AxisLabels.Low ? _plot.Bottom : level) + 4;
@@ -901,14 +951,15 @@ internal sealed class ChartPainter(Chart chart, DrawnPage page, SKRect area)
             var x = _plot.Left + (Along(i) * _plot.Width);
             if (turn == 0)
             {
-                var lines = Set(chart.Categories[i], axis.Look, Math.Max(10, (step * every) - 2));
-                end = Math.Max(end, Middle(lines.Count <= 4 ? lines : Set(chart.Categories[i], axis.Look), x, top));
+                var lines = Set(chart.Categories[i], _names, Math.Max(10, (step * every) - 2));
+                end = Math.Max(end, Middle(lines.Count <= 4 ? lines : Set(chart.Categories[i], _names), x, top));
                 continue;
             }
 
             // Turned names end under their mark when they are read upwards, and start there otherwise.
-            var line = Set(chart.Categories[i], axis.Look)[0];
             var upward = axis.Turn is null or > 0;
+            var side = upward ? x - area.Left - 2 : area.Right - x - 2;
+            var line = Short(chart.Categories[i], turn == 90 ? MostNames : Math.Min(MostNames, side) / 0.71f);
             page.Save(SKMatrix.CreateRotationDegrees(upward ? -turn : turn, x, top));
             line.Draw(page, x + (upward ? -line.Width : 0) - line.Left, top - (line.Height * (turn == 90 ? 0.5f : 0.2f)));
             page.Restore();

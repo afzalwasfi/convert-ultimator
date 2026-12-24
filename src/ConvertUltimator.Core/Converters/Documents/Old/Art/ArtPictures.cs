@@ -28,15 +28,8 @@ internal sealed class ArtPictures
             {
                 _entries.AddRange(ArtRecords.Read(bytes, record).Take(100_000));
             }
-            else if (record.Kind is 0xF00B or 0xF121 or 0xF122)
-            {
-                Usual.Read(bytes, record);
-            }
         }
     }
-
-    /// <summary>What counts for shapes that say nothing else.</summary>
-    public ArtSettings Usual { get; } = new();
 
     public int Count => _entries.Count;
 
