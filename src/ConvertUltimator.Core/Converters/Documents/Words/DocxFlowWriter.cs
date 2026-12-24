@@ -89,7 +89,7 @@ internal sealed partial class DocxFlowWriter
         _endKind = KindOf([.. notes.Where(n => n.AtEnd).Select(n => n.Mark)], NumberKind.LowerRoman);
     }
 
-    private static NumberKind KindOf(List<string> marks, NumberKind usual)
+    internal static NumberKind KindOf(List<string> marks, NumberKind usual)
     {
         foreach (var kind in Enum.GetValues<NumberKind>())
         {
@@ -333,9 +333,10 @@ internal sealed partial class DocxFlowWriter
         text.Append(CultureInfo.InvariantCulture, $"<w:pgMar w:top=\"{Twips(s.Top)}\" w:right=\"{Math.Max(0, Twips(s.Right))}\" w:bottom=\"{Twips(s.Bottom)}\" w:left=\"{Math.Max(0, Twips(s.Left))}\" w:header=\"{Math.Max(0, Twips(s.HeaderAt))}\" w:footer=\"{Math.Max(0, Twips(s.FooterAt))}\" w:gutter=\"0\"/>");
         if (s.Border is { } border)
         {
-            // From the text, since a distance can't be more than 31 points.
-            string Line(string name, Edge edge, float margin) => DocxLooks.Line(name, edge with { Space = Math.Max(0, Math.Abs(margin) - edge.Space - edge.Width) });
-            text.Append("<w:pgBorders w:offsetFrom=\"text\">").Append(Line("top", border.Top, s.Top)).Append(Line("left", border.Left, s.Left)).Append(Line("bottom", border.Bottom, s.Bottom)).Append(Line("right", border.Right, s.Right)).Append("</w:pgBorders>");
+            // A distance can't be more than 31 points, so it counts from whichever is near.
+            var fromPage = new[] { border.Top, border.Right, border.Bottom, border.Left }.All(e => e.Width <= 0 || e.Space <= 31);
+            string Line(string name, Edge edge, float margin) => DocxLooks.Line(name, fromPage ? edge : edge with { Space = Math.Max(0, Math.Abs(margin) - edge.Space - edge.Width) });
+            text.Append($"<w:pgBorders w:offsetFrom=\"{(fromPage ? "page" : "text")}\">").Append(Line("top", border.Top, s.Top)).Append(Line("left", border.Left, s.Left)).Append(Line("bottom", border.Bottom, s.Bottom)).Append(Line("right", border.Right, s.Right)).Append("</w:pgBorders>");
         }
 
         if (s.FirstNumber is not null || s.Numbers != NumberKind.Decimal)
@@ -495,7 +496,7 @@ internal sealed partial class DocxFlowWriter
     }
 
     /// <summary>Bookmark names: letters, digits and _, 40 at most, and no digit first.</summary>
-    private static string Mark(string id)
+    internal static string Mark(string id)
     {
         var name = string.Concat(id.Where(c => char.IsLetterOrDigit(c) || c == '_'));
         name = name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_') || name.Length != id.Length ? "_" + name : name;

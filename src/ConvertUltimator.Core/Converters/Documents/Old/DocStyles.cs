@@ -222,9 +222,14 @@ internal sealed class DocStyles
         }
 
         var changes = new DocChanges(bytes);
+        var far = 0;
         while (changes.Next())
         {
-            One(state, changes, depth);
+            // Changes that are kept elsewhere come once, and never lead to others. A damaged file could go round and round.
+            if (changes.Code is not (0x6645 or 0x6646 or 0x646B) || (depth == 0 && far++ < 4))
+            {
+                One(state, changes, depth);
+            }
         }
     }
 
@@ -603,7 +608,7 @@ internal sealed class DocStyles
     private List<Style> Chain(int style, Kind kind)
     {
         var chain = new List<Style>();
-        while (style >= 0 && style < _styles.Count && chain.Count < MostBased)
+        for (var i = 0; i < MostBased && style >= 0 && style < _styles.Count; i++)
         {
             var one = _styles[style];
             if (one.Kind == kind)

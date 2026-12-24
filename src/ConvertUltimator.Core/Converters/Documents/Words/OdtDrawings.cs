@@ -38,7 +38,7 @@ internal sealed partial class OdtFlowReader
 
         if (element.Attr("anchor-type") == "as-char")
         {
-            return [piece is { Picture: { } picture, Line: null, Fill: null } && piece.Padding == default ? picture with { Turn = piece.Turn } : piece with { InLine = true }];
+            return [piece is { Picture: { } picture, Shape: null, Line: null, Fill: null } && piece.Padding == default ? picture with { Turn = piece.Turn } : piece with { InLine = true }];
         }
 
         return [Placed(piece, element, _styles.Find("graphic", element.Attr("style-name")).Own)];
@@ -293,6 +293,7 @@ internal sealed partial class OdtFlowReader
     {
         try
         {
+            Images.MagickSetup.Ensure();
             var info = new ImageMagick.MagickImageInfo(bytes, new ImageMagick.MagickReadSettings { Format = TextFiles.Pictures.Format(bytes) ?? ImageMagick.MagickFormat.Png });
             var density = info.Density;
             var unit = density?.Units == ImageMagick.DensityUnit.PixelsPerCentimeter ? 2.54f : 1;
@@ -311,6 +312,7 @@ internal sealed partial class OdtFlowReader
         var (before, behind) = (_room, _behind);
         (_room, _behind) = (Math.Max(5, room), fill ?? behind);
         var sink = new Sink(main: false);
+        _inside++;
         if (shape is not null)
         {
             foreach (var paragraph in element.Elements().Where(e => e.Name.LocalName == "p" && e.Attr("style-name") is null && usual is not null).ToList())
@@ -320,14 +322,15 @@ internal sealed partial class OdtFlowReader
 
             foreach (var part in element.Elements().Where(e => e.Name.LocalName is "p" or "list").ToList())
             {
-                Walk(new XElement("holder", part), sink, null, (depth / 4) + 1);
+                Walk(new XElement("holder", part), sink, null, 0);
             }
         }
         else
         {
-            Walk(element, sink, null, (depth / 4) + 1);
+            Walk(element, sink, null, 0);
         }
 
+        _inside--;
         (_room, _behind) = (before, behind);
         return sink.Blocks;
     }
@@ -592,11 +595,17 @@ internal sealed partial class OdtFlowReader
 
     private FloatPiece? Chart(XElement inner, FloatPiece piece)
     {
-        if (ObjectOf(inner)?.Descendants().FirstOrDefault(e => e.Name.LocalName == "chart" && e.Attr("class") is not null) is not { } chart)
+        if (ObjectOf(inner) is not { } document || document.Descendants().FirstOrDefault(e => e.Name.LocalName == "chart" && e.Attr("class") is not null) is not { } chart)
         {
             return null;
         }
 
+        if (OdfChart.Read(document) is { } drawn)
+        {
+            return piece with { Shape = drawn.Draw, Picture = new PicturePiece([], piece.Width, piece.Height, OdfChart.Words(drawn)) };
+        }
+
+        // A kind that nothing here draws: its words and numbers.
         var look = new Look { Font = "Arial", Size = 9, Color = new SKColor(0x40, 0x40, 0x40) };
         var blocks = new List<FlowBlock>();
         if (chart.Child("title") is { } title)

@@ -7,6 +7,9 @@ namespace ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 internal static class ShapePainter
 {
     private const int MostTiles = 5000;
+    /// <summary>Thin lines get arrow heads that can still be seen: as large as those of a line of this width.</summary>
+    public const float ArrowUnit = 2;
+
     private const float ThinnestLine = 0.25f;
 
     private static readonly ConditionalWeakTable<byte[], Opened> Pictures = [];
@@ -310,6 +313,13 @@ internal static class ShapePainter
         }
     }
 
+    /// <summary>The library puts round and square ends outside of a dash, so they are taken off its length here.</summary>
+    private static float[] Dashes(Pen pen, float width) => [.. pen.Dashes.Chunk(2).Where(d => d.Length == 2).SelectMany(d =>
+    {
+        var line = Math.Max(0.01f, d[0] - (pen.Cap == SKStrokeCap.Butt ? 0 : 1));
+        return new[] { Math.Max(0.01f, line * width), Math.Max(0.01f, (d[0] + d[1] - line) * width) };
+    })];
+
     private static void Stroke(DrawnPage page, FormPath form, SKSize size, Pen pen)
     {
         if (pen.Color.Alpha == 0 && pen.Gradient is null)
@@ -322,7 +332,7 @@ internal static class ShapePainter
             var width = Math.Max(ThinnestLine, pen.Width);
             using var path = form.Path();
             using var shader = pen.Gradient is { Stops.Count: > 0 } gradient ? Shade(gradient, size) : null;
-            using var effect = pen.Dashes.Count > 1 ? SKPathEffect.CreateDash([.. pen.Dashes.Take(pen.Dashes.Count / 2 * 2).Select(d => Math.Max(0.01f, d * width))], 0) : null;
+            using var effect = pen.Dashes.Count > 1 ? SKPathEffect.CreateDash(Dashes(pen, width), 0) : null;
             using var paint = new SKPaint { Color = pen.Color, Shader = shader, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, StrokeCap = pen.Cap, StrokeJoin = pen.Join, StrokeMiter = 8, PathEffect = effect };
             if (pen.Start is null or { Kind: ArrowKind.None } && pen.End is null or { Kind: ArrowKind.None })
             {
@@ -361,8 +371,7 @@ internal static class ShapePainter
             return 0;
         }
 
-        // Thin lines get heads that can still be seen.
-        var unit = Math.Max(width, 2);
+        var unit = Math.Max(width, ArrowUnit);
         var (wide, length) = (arrow.Width * unit, arrow.Length * unit);
         var end = start ? 0 : measure.Length;
         var behind = start ? Math.Min(measure.Length, length) : Math.Max(0, measure.Length - length);

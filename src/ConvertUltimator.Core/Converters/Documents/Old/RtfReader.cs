@@ -145,6 +145,11 @@ internal sealed class RtfReader
             file.ReadExactly(bytes);
         }
 
+        return Read(bytes, ct);
+    }
+
+    internal static Flow Read(byte[] bytes, CancellationToken ct)
+    {
         if (!IsOne(bytes))
         {
             throw new ConversionException(Damaged);

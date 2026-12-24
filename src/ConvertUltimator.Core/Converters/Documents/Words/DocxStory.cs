@@ -177,6 +177,7 @@ internal sealed partial class DocxFlowReader
         {
             if (nested > MostDepth)
             {
+                _pieces.Add(new TextPiece(string.Concat(parent.Descendants().Where(e => e.Name.LocalName == "t").Select(t => t.Value)), reader.LookOf(named, Letters.Latin, link)));
                 return;
             }
 

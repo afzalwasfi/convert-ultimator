@@ -134,7 +134,12 @@ internal static class SlideParts
     }
 
     /// <summary>The words of a chart, for people who can't see it.</summary>
-    public static string Describe(SlideChart chart) => chart.Alt ?? (chart.Words.Count > 0 ? string.Join(", ", chart.Words.Take(40)) : chart.Title);
+    public static string Describe(SlideChart chart)
+    {
+        const int Most = 250;
+        var words = chart.Alt ?? (chart.Words.Count > 0 ? string.Join(", ", chart.Words) : chart.Title);
+        return words.Length <= Most ? words : words[..(words.LastIndexOf(' ', Most) is > 0 and var space ? space : Most)].TrimEnd(',') + "…";
+    }
 
     /// <summary>Only links that a document may have; the rest could open files or run something.</summary>
     public static string? Web(string? link) => link is not null && !link.StartsWith('#') && Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto" or "tel" or "ftp" ? uri.AbsoluteUri : null;

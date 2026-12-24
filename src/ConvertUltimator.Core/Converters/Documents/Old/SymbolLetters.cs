@@ -24,6 +24,11 @@ internal static class SymbolLetters
             return null;
         }
 
+        if (IsDingbats(font))
+        {
+            return Dingbat(letter & 0xFF);
+        }
+
         var at = (letter & 0xFF) - 0x20;
         var table = font.StartsWith("Symbol", StringComparison.OrdinalIgnoreCase) ? Symbol
             : font.Equals("Wingdings", StringComparison.OrdinalIgnoreCase) ? Wingdings
@@ -41,12 +46,45 @@ internal static class SymbolLetters
                 0xA2 => '■',
                 _ => null,
             }
-            : null;
+
+            // Letters up there exist only in the font itself; most are bullets.
+            : letter >= '\uF020' ? '•' : null;
         }
 
         return at >= 0 && at < table.Length && (table[at] != ' ' || at == 0) ? table[at] : null;
     }
 
+    public static bool IsDingbats(string font) => font.Contains("Dingbats", StringComparison.OrdinalIgnoreCase) || font.Equals("Monotype Sorts", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The signs of Zapf Dingbats, which Unicode has in the same order but for the ones it knew before.</summary>
+    public static char? Dingbat(int code) => code switch
+    {
+        0x20 => ' ',
+        0x25 => '\u260E',
+        0x2A => '\u261B',
+        0x2B => '\u261E',
+        0x48 => '\u2605',
+        0x6C => '\u25CF',
+        0x6E => '\u25A0',
+        0x73 => '\u25B2',
+        0x74 => '\u25BC',
+        0x75 => '\u25C6',
+        0x77 => '\u25D7',
+        >= 0x21 and <= 0x7E => (char)(0x2701 + code - 0x21),
+        0xA8 => '\u2663',
+        0xA9 => '\u2666',
+        0xAA => '\u2665',
+        0xAB => '\u2660',
+        >= 0xA1 and <= 0xA7 => (char)(0x2761 + code - 0xA1),
+        >= 0xAC and <= 0xB5 => (char)(0x2460 + code - 0xAC),
+        >= 0xB6 and <= 0xD3 => (char)(0x2776 + code - 0xB6),
+        0xD5 => '\u2192',
+        0xD6 => '\u2194',
+        0xD7 => '\u2195',
+        0xD4 or (>= 0xD8 and <= 0xEF) or (>= 0xF1 and <= 0xFE) => (char)(0x2794 + code - 0xD4),
+        _ => null,
+    };
+
     public static bool IsSigns(string? font) => font is not null && (font.StartsWith("Symbol", StringComparison.OrdinalIgnoreCase) || font.StartsWith("Wingdings", StringComparison.OrdinalIgnoreCase)
-        || font.StartsWith("Webdings", StringComparison.OrdinalIgnoreCase) || font.Contains("Dingbats", StringComparison.OrdinalIgnoreCase));
+        || font.StartsWith("Webdings", StringComparison.OrdinalIgnoreCase) || IsDingbats(font));
 }

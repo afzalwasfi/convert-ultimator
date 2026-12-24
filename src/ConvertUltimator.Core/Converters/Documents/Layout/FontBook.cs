@@ -175,8 +175,8 @@ internal static class FontBook
 
     private static bool LooksMono(string family) => Any(family, "mono", "code", "courier", "console", "typewriter", "terminal", "fixed");
 
-    private static bool LooksSerif(string family) => !Any(family, "sans") &&
-        Any(family, "serif", "roman", "times", "garamond", "georgia", "book", "palatino", "century", "minion", "caslon", "baskerville", "bodoni", "didot", "antiqua", "schoolbook", "charter", "merriweather", "playfair", "lora");
+    private static bool LooksSerif(string family) => !Any(family, "sans", "gothic", "grotesk") &&
+        Any(family, "serif", "roman", "times", "garamond", "georgia", "bookman", "bookerly", "palatino", "century", "minion", "caslon", "baskerville", "bodoni", "didot", "antiqua", "schoolbook", "charter", "merriweather", "playfair", "lora");
 
     private static bool Any(string text, params string[] parts) => parts.Any(p => text.Contains(p, StringComparison.OrdinalIgnoreCase));
 

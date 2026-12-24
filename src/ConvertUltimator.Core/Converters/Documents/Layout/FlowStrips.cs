@@ -443,7 +443,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             }
 
             piece.Shape?.Invoke(page, area);
-            if (piece.Picture is { } picture)
+            if (piece.Picture is { } picture && piece.Shape is null)
             {
                 DrawPicture(page, picture, area);
             }

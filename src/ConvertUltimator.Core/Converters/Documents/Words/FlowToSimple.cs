@@ -221,7 +221,14 @@ internal sealed class FlowToSimple
             return;
         }
 
-        if (box.Picture is { } picture && Read(picture) is { } shown)
+        if (box.Shape is { } draw)
+        {
+            if (FlowParts.Paint(box.Width, box.Height, draw) is { } bytes && Pictures.Read(bytes) is { } painted)
+            {
+                content.Add(painted with { Width = (int)Math.Clamp(box.Width * PixelsForPoint, 1, 10_000), Alt = box.Picture?.Alt ?? string.Empty });
+            }
+        }
+        else if (box.Picture is { } picture && Read(picture) is { } shown)
         {
             content.Add(shown);
         }

@@ -82,7 +82,7 @@ internal sealed partial class OdtFlowWriter
         if (stored is not null && !isForm && piece.Blocks.Count == 0)
         {
             var crop = piece.Shape is null ? piece.Picture!.Crop : default;
-            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{Border(piece.Line)} fo:padding=\"0pt\"{Clip(crop, stored)}/>");
+            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill} draw:stroke=\"none\"{Border(piece.Line)} fo:padding=\"0pt\"{Clip(crop, stored)}/>");
             _out.Append($"<draw:frame{anchor} draw:z-index=\"{number}\" draw:style-name=\"{look}\" draw:name=\"Picture{number}\"{place}><draw:image xlink:href=\"{Store(stored)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>{alt}</draw:frame>");
             return;
         }
@@ -93,7 +93,7 @@ internal sealed partial class OdtFlowWriter
         if (!isForm && anchor.Length > 0 && piece.Blocks.Count > 0)
         {
             var back = piece.Fill is { } shade ? $" fo:background-color=\"#{shade.Red:x2}{shade.Green:x2}{shade.Blue:x2}\"" : " fo:background-color=\"transparent\"";
-            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{back}{Border(piece.Line)}{padding} draw:textarea-vertical-align=\"{at}\"/>");
+            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{back} draw:stroke=\"none\"{Border(piece.Line)}{padding} draw:textarea-vertical-align=\"{at}\"/>");
             if (piece.Grows)
             {
                 place = place.Replace($" svg:height=\"{Length(piece.Height)}\"", string.Empty, StringComparison.Ordinal);

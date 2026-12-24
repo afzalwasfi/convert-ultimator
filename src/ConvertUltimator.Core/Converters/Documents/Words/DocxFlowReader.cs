@@ -272,9 +272,11 @@ internal sealed partial class DocxFlowReader
     private List<FlowBlock> Blocks(IReadOnlyList<XElement> elements, TableLook inside, int depth)
     {
         var blocks = new List<FlowBlock>();
-        if (depth > MostDepth)
+        if (depth > FlowParts.MostInside)
         {
-            return blocks;
+            // Nobody nests things this deep on purpose, but the words stay.
+            var words = string.Join(' ', elements.SelectMany(e => e.Descendants()).Where(e => e.Name.LocalName == "t").Select(t => t.Value));
+            return words.Length == 0 ? blocks : [new FlowParagraph([new TextPiece(words, Look.Default)])];
         }
 
         var story = new Story(this, inside, depth);

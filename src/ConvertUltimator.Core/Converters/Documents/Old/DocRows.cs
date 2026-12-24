@@ -13,6 +13,7 @@ internal static class DocRows
     private static void Apply(RowState row, ReadOnlySpan<byte> bytes, DocStyles styles, int depth)
     {
         var changes = new DocChanges(bytes);
+        var far = 0;
         while (changes.Next())
         {
             var value = changes.Value;
@@ -25,7 +26,7 @@ internal static class DocRows
                     }
 
                     break;
-                case 0x6645 or 0x6646 or 0x646B when depth < 4 && value.U32(0) != 0:
+                case 0x6645 or 0x6646 or 0x646B when depth < 1 && far++ < 4 && value.U32(0) != 0:
                     Apply(row, styles.Far(value.I32(0)), styles, depth + 1);
                     break;
                 case 0x5400 or 0x548A:

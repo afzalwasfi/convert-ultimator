@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
 using SkiaSharp;
@@ -40,7 +41,7 @@ internal sealed partial class DocxFlowReader
         {
             if (Vml(shape, null, depth) is { } piece)
             {
-                pieces.Add(piece is { InLine: true, Picture: { } picture, Line: null, Fill: null, Blocks.Count: 0 } ? picture with { Link = link } : piece);
+                pieces.Add(piece is { InLine: true, Picture: { } picture, Shape: null, Line: null, Fill: null, Blocks.Count: 0 } ? picture with { Link = link } : piece);
             }
         }
 
@@ -69,7 +70,7 @@ internal sealed partial class DocxFlowReader
 
         if (place.Name.LocalName == "inline")
         {
-            return piece is { Picture: { } picture, Line: null, Fill: null } ? picture : piece with { InLine = true };
+            return piece is { Picture: { } picture, Shape: null, Line: null, Fill: null } ? picture : piece with { InLine = true };
         }
 
         piece = Sized(piece, place);
@@ -351,7 +352,6 @@ internal sealed partial class DocxFlowReader
         };
     }
 
-    /// <summary>The words and numbers of a chart, as long as nothing draws it.</summary>
     private FloatPiece? Chart(XElement e, float width, float height, string alt)
     {
         if (e.Attributes().FirstOrDefault(a => a.Name.LocalName == "id")?.Value is not { } id || !_part.Links.TryGetValue(id, out var link) || link.External || _zip.Xml(link.Target)?.Root is not { } root)
@@ -359,6 +359,12 @@ internal sealed partial class DocxFlowReader
             return null;
         }
 
+        if (ChartReader.Read(root, _theme.ForCharts) is { } drawn)
+        {
+            return new FloatPiece(width, height) { Shape = drawn.Draw, Picture = new PicturePiece([], width, height, alt.Length > 0 ? alt : OdfChart.Words(drawn)), Padding = default };
+        }
+
+        // A kind that nothing here draws: its words and numbers.
         var look = new Look { Font = _theme.Font("minorHAnsi") ?? FontBook.Default, Size = 9, Color = new SKColor(0x40, 0x40, 0x40) };
         var title = string.Concat(root.Path("chart", "title").Inside("tx")?.Descendants().Where(t => t.Name.LocalName is "t" or "v").Select(t => t.Value) ?? []);
         var blocks = new List<FlowBlock>();

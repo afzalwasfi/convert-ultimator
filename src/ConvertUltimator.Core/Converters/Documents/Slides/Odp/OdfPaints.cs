@@ -70,10 +70,11 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
         var opacity = Odf.Percent(Get("svg:stroke-opacity")) ?? (float)(Odf.Number(Get("svg:stroke-opacity")) ?? 1);
         var width = Math.Clamp(Odf.Length(Get("svg:stroke-width")) ?? 0, 0, 1000);
         var color = Faint(Odf.Color(Get("svg:stroke-color")) ?? new SKColor(0x34, 0x65, 0xA4), Math.Clamp(opacity, 0, 1));
+        var cap = Get("svg:stroke-linecap") switch { "round" => SKStrokeCap.Round, "square" => SKStrokeCap.Square, _ => SKStrokeCap.Butt };
         return new Pen(width, color)
         {
-            Dashes = kind == "dash" ? Dashes(styles.Named("stroke-dash", Get("draw:stroke-dash")), width) : [],
-            Cap = Get("svg:stroke-linecap") switch { "round" => SKStrokeCap.Round, "square" => SKStrokeCap.Square, _ => SKStrokeCap.Butt },
+            Dashes = kind == "dash" ? Dashes(styles.Named("stroke-dash", Get("draw:stroke-dash")), width, cap == SKStrokeCap.Butt ? 0 : 1) : [],
+            Cap = cap,
             Join = Get("draw:stroke-linejoin") switch { "miter" => SKStrokeJoin.Miter, "bevel" => SKStrokeJoin.Bevel, _ => SKStrokeJoin.Round },
             Start = Head("start"),
             End = Head("end"),
@@ -88,7 +89,7 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
             }
 
             var marker = styles.Named("marker", name);
-            var wide = Math.Clamp((Odf.Length(Get("draw:marker-" + end + "-width")) ?? (width * 3)) / Math.Max(width, 0.75f), 1.5f, 20);
+            var wide = Math.Clamp((Odf.Length(Get("draw:marker-" + end + "-width")) ?? (width * 3)) / Math.Max(width, ShapePainter.ArrowUnit), 1, 20);
             var view = Odf.Numbers(marker.Get("svg:viewBox"));
             var tall = view is [_, _, > 0, > 0] ? (float)Math.Clamp(view[3] / view[2], 0.3, 3) : 1;
             return new Arrow(ArrowOf(name), wide, wide * tall);
@@ -120,7 +121,8 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
     private static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Lengths are given outright, or as parts of the line's width.</summary>
-    private static List<float> Dashes(XElement? dash, float width)
+    /// <param name="ends">What round or square ends add to each dash. These files don't count them.</param>
+    private static List<float> Dashes(XElement? dash, float width, float ends)
     {
         if (dash is null)
         {
@@ -129,12 +131,12 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
 
         var unit = Math.Max(width, 0.25f);
         float Of(string? text, float usual) => Odf.Percent(text) ?? (Odf.Length(text) is { } length ? length / unit : usual);
-        var gap = Math.Clamp(Of(dash.Get("draw:distance"), 1), 0.1f, 1000);
+        var gap = Math.Clamp(Of(dash.Get("draw:distance"), 1), 0.1f, 1000) - ends;
         var all = new List<float>();
         foreach (var kind in new[] { "draw:dots1", "draw:dots2" })
         {
             // Dots without a length are as long as the line is wide.
-            var length = Math.Clamp(Of(dash.Get(kind + "-length"), 1), 0.1f, 1000);
+            var length = Math.Clamp(Of(dash.Get(kind + "-length"), 1), 0.01f, 1000) + ends;
             for (var i = 0; i < Math.Clamp(Odf.Number(dash.Get(kind)) ?? 0, 0, 10); i++)
             {
                 all.AddRange([length, gap]);
@@ -264,6 +266,8 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
             Tile = true,
             ScaleX = Scale("draw:fill-image-width", picture.Width),
             ScaleY = Scale("draw:fill-image-height", picture.Height),
+            OffsetX = (Odf.Percent(get("draw:fill-image-ref-point-x")) ?? 0) * picture.Width * Scale("draw:fill-image-width", picture.Width),
+            OffsetY = (Odf.Percent(get("draw:fill-image-ref-point-y")) ?? 0) * picture.Height * Scale("draw:fill-image-height", picture.Height),
             AlignX = corner.EndsWith("left", StringComparison.Ordinal) ? 0 : corner.EndsWith("right", StringComparison.Ordinal) ? 1 : 0.5f,
             AlignY = corner.StartsWith("top", StringComparison.Ordinal) ? 0 : corner.StartsWith("bottom", StringComparison.Ordinal) ? 1 : 0.5f,
         };
