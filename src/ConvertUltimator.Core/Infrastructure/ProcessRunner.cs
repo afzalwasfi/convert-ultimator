@@ -8,8 +8,11 @@ namespace ConvertUltimator.Core.Infrastructure;
 /// <summary>Runs a program with an argument list (no shell), capturing output, with a timeout.</summary>
 public sealed class ProcessRunner : IProcessRunner
 {
-    /// <summary>How long to keep reading output after the program exits.</summary>
-    public static readonly TimeSpan DefaultOutputGrace = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// How long to keep reading output after the program exits. Long, because on a busy computer the last of it can
+    /// arrive late, and half an answer looks like a damaged file.
+    /// </summary>
+    public static readonly TimeSpan DefaultOutputGrace = TimeSpan.FromSeconds(30);
 
     private readonly TimeSpan _outputGrace;
 
@@ -90,8 +93,8 @@ public sealed class ProcessRunner : IProcessRunner
             throw new TimeoutException($"{Path.GetFileName(fileName)} did not finish within {timeout.TotalSeconds:0} seconds.");
         }
 
-        // A program the installer started and left running (an updater, a tray app) inherits the output
-        // pipes and keeps them open long after the installer itself has exited, so stop waiting for them.
+        // A program that was started by this one and left running inherits the output pipes and can keep
+        // them open for ever, so the wait has an end.
         try
         {
             await pumps.WaitAsync(_outputGrace, CancellationToken.None).ConfigureAwait(false);

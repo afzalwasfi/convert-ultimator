@@ -131,7 +131,7 @@ public static class CliApp
 
         // Each file gets the first of the wanted formats that it can become.
         FileFormat? TargetFor(FileFormat from) => typed.To.Count == 0 ? null
-            : typed.To.FirstOrDefault(to => planner.Decide(from, to, options).Verdict != Verdict.Impossible) ?? typed.To[0];
+            : typed.To.OrderBy(to => FileKinds.Of(to) == FileKinds.Of(from) ? 0 : 1).FirstOrDefault(to => planner.Decide(from, to, options).Verdict != Verdict.Impossible) ?? typed.To[0];
 
         List<PlannedGroup> Groups() => typed.Merge
             ? [new PlannedGroup([.. collected.Files.Where(f => planner.CanJoin([f.Format], typed.To[0], options))], typed.To[0], Join: true)]

@@ -2,6 +2,8 @@ using ConvertUltimator.App.Services.Demo;
 using ConvertUltimator.Core;
 using ConvertUltimator.Core.Converters.Documents;
 using ConvertUltimator.Core.Converters.Images;
+using ConvertUltimator.Core.Converters.Media;
+using ConvertUltimator.Core.Infrastructure;
 
 namespace ConvertUltimator.App.Services;
 
@@ -15,6 +17,7 @@ public static class Converters
         [
             new ImageConverter(log),
             new PdfConverter(log),
+            new FfmpegConverter(new ProcessRunner(), log, new FfmpegSetup()),
         ];
     }
 }
