@@ -1,0 +1,14 @@
+using ConvertUltimator.App.Services.Demo;
+using ConvertUltimator.Core;
+
+namespace ConvertUltimator.App.Services;
+
+/// <summary>The one place that lists the converters.</summary>
+public static class Converters
+{
+    public static IReadOnlyList<IConverter> Create(bool demo, IAppLog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        return demo ? DemoConverter.CreateSet() : [];
+    }
+}

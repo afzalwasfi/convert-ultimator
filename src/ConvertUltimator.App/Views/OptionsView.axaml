@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:ConvertUltimator.App.Controls"
+             xmlns:vm="using:ConvertUltimator.App.ViewModels"
+             x:Class="ConvertUltimator.App.Views.OptionsView"
+             x:DataType="vm:OptionsViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="20,18,20,20" Spacing="22">
+
+      <!-- Resize -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsResize}">
+        <TextBlock Classes="strong" Text="New size" />
+        <ComboBox ItemsSource="{x:Static vm:OptionsViewModel.SizePresets}" SelectedItem="{Binding Size}" HorizontalAlignment="Stretch" MinHeight="36"
+                  AutomationProperties.Name="New size" />
+        <Grid ColumnDefinitions="*,Auto,*" IsVisible="{Binding IsCustomSize}">
+          <NumericUpDown Value="{Binding CustomWidth}" Minimum="0" Maximum="30000" FormatString="0" ShowButtonSpinner="False" PlaceholderText="Any width" AutomationProperties.Name="Width in pixels" />
+          <TextBlock Grid.Column="1" Classes="muted" Text="×" Margin="8,0" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Column="2" Value="{Binding CustomHeight}" Minimum="0" Maximum="30000" FormatString="0" ShowButtonSpinner="False" PlaceholderText="Any height" AutomationProperties.Name="Height in pixels" />
+        </Grid>
+        <StackPanel Spacing="6" IsVisible="{Binding ShowFit}">
+          <Border Background="{DynamicResource PageBrush}" CornerRadius="6" Padding="3">
+            <UniformGrid Columns="2" ColumnSpacing="2">
+              <RadioButton Theme="{StaticResource Segment}" GroupName="fit" Content="Fit inside" IsChecked="{Binding IsFit}" />
+              <RadioButton Theme="{StaticResource Segment}" GroupName="fit" Content="Fill and crop" IsChecked="{Binding IsFill}" />
+            </UniformGrid>
+          </Border>
+          <TextBlock Classes="caption muted" Text="{Binding FitHint}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Quality -->
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="10" IsEnabled="{Binding IsQualityOpen}">
+          <TextBlock Classes="strong" Text="Quality" />
+          <Border Background="{DynamicResource PageBrush}" CornerRadius="6" Padding="3">
+            <UniformGrid Columns="3" ColumnSpacing="2">
+              <RadioButton Theme="{StaticResource Segment}" GroupName="quality" Content="Smaller" IsChecked="{Binding IsSmaller}" AutomationProperties.HelpText="Smaller files" />
+              <RadioButton Theme="{StaticResource Segment}" GroupName="quality" Content="Balanced" IsChecked="{Binding IsBalanced}" />
+              <RadioButton Theme="{StaticResource Segment}" GroupName="quality" Content="Best" IsChecked="{Binding IsBest}" AutomationProperties.HelpText="Best quality, larger files" />
+            </UniformGrid>
+          </Border>
+        </StackPanel>
+        <Grid ColumnDefinitions="Auto,72,Auto" IsVisible="{Binding ShowTargetSize}">
+          <CheckBox Content="Keep each file under" IsChecked="{Binding UseTargetSize}" VerticalAlignment="Center" VerticalContentAlignment="Center" />
+          <NumericUpDown Grid.Column="1" Value="{Binding TargetMegabytes}" Minimum="0.01" Maximum="100000" FormatString="0.##" ShowButtonSpinner="False" Margin="8,0"
+                         IsEnabled="{Binding UseTargetSize}" AutomationProperties.Name="Largest size in MB" />
+          <TextBlock Grid.Column="2" Text="MB" VerticalAlignment="Center" />
+        </Grid>
+      </StackPanel>
+
+      <!-- Details -->
+      <StackPanel Spacing="4">
+        <CheckBox IsChecked="{Binding RemoveDetails}">
+          <TextBlock Text="Remove location and camera details" TextWrapping="Wrap" />
+        </CheckBox>
+        <CheckBox IsChecked="{Binding Join}" IsVisible="{Binding CanJoin}">
+          <TextBlock Text="Join into one PDF, in list order" TextWrapping="Wrap" />
+        </CheckBox>
+      </StackPanel>
+
+      <!-- Where -->
+      <StackPanel Spacing="6">
+        <TextBlock Classes="strong" Text="Save" />
+        <RadioButton GroupName="place" Content="Next to the originals" IsChecked="{Binding IsNextToOriginals}" />
+        <RadioButton GroupName="place" Content="In one folder" IsChecked="{Binding UseFolder}" />
+        <StackPanel Spacing="6" Margin="28,0,0,0" IsVisible="{Binding UseFolder}">
+          <TextBlock Classes="caption muted" Text="{Binding OutputFolderText}" ToolTip.Tip="{Binding OutputFolderText}" TextTrimming="PathSegmentEllipsis" />
+          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="Choose folder" Click="OnChooseFolder" HorizontalAlignment="Left" MinHeight="32" />
+        </StackPanel>
+        <TextBlock Classes="caption muted" Text="The originals are never changed." Margin="0,2,0,0" />
+      </StackPanel>
+
+      <Expander x:Name="Advanced" Header="Advanced" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="8" IsEnabled="{Binding IsQualityOpen}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Exact quality" />
+            <TextBlock Grid.Column="1" Classes="figures strong" Text="{Binding QualityText}" />
+          </Grid>
+          <Slider Minimum="1" Maximum="100" Value="{Binding ExactQuality}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" AutomationProperties.Name="Exact quality, 1 to 100" />
+          <TextBlock Classes="caption muted" Text="For JPG, WebP and other formats that trade quality for size." TextWrapping="Wrap" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
