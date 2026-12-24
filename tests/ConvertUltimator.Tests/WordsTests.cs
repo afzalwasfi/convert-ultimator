@@ -283,6 +283,20 @@ public sealed class WordsTests : IDisposable
     }
 
     [Fact]
+    public void A_note_higher_than_a_page_is_still_shown()
+    {
+        var text = new TextPiece("Tallnote", Look.Default);
+        var tall = new FlowTable([200], [new FlowRow([new FlowCell([new FlowParagraph([text])])]) { Height = 3000, KeepTogether = true }]);
+        var flow = new Flow([new Section([new FlowParagraph([new TextPiece("Before", Look.Default), new NotePiece("1", Look.Default, [tall])]), new FlowParagraph([new TextPiece("After", Look.Default)])])]);
+        var pages = FlowPages.Lay(flow, null, Ct);
+        Assert.InRange(pages.Count, 1, 6);
+        PdfPress.Write(pages, At("tall.pdf"), null, null, null, Ct);
+        using var pdf = PdfDocument.Open(At("tall.pdf"));
+        var words = string.Concat(pdf.GetPages().SelectMany(p => p.Letters).Select(l => l.Value));
+        Assert.All(["Before", "Tallnote", "After"], w => Assert.Contains(w, words, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Wrong_kinds_of_files_are_refused()
     {
         var text = OfficeSamples.Write(_folder, "text.docx", "Only words");

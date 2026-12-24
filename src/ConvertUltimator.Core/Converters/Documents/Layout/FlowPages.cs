@@ -700,17 +700,21 @@ internal sealed class FlowPages
 
     private void AddNotes(IReadOnlyList<Strip> strips)
     {
-        foreach (var strip in strips)
+        var most = _sheet.Bottom - _sheet.Top - 40;
+        foreach (var whole in strips)
         {
+            // Something in a note that is higher than any page, such as a table row, starts at the top of the next one and runs out at the bottom.
+            var strip = whole;
+            if (whole.Height > most && _sheet.Notes.Count == 0 && _sheet.NotesLeft.Count == 0 && _y <= _sheet.Top + 1)
+            {
+                strip = whole with { Height = Math.Max(1, most - NoteLine) };
+            }
+
             // A very long note goes on at the bottom of the next page.
             var room = _sheet.Bottom - Math.Max(_y, _sheet.Top + 40) - _sheet.NotesHeight - (_sheet.Notes.Count == 0 ? NoteLine : 0);
             if (_sheet.NotesLeft.Count > 0 || (strip.Height > room + Tiny && _sheet.Notes.Count > 0) || strip.Height > room + 40)
             {
-                if (strip.Height <= _sheet.Bottom - _sheet.Top - 40)
-                {
-                    _sheet.NotesLeft.Add(strip);
-                }
-
+                _sheet.NotesLeft.Add(whole);
                 continue;
             }
 
