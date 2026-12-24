@@ -109,6 +109,8 @@ jobs:
         run: |
           sudo apt-get -q update
           sudo apt-get -q -y install xvfb ./dist/*.deb
+          # Only for the tests, which make and check files with it.
+          sudo apt-get -q -y install ffmpeg
 
       - name: Open the window
         run: |
@@ -116,10 +118,10 @@ jobs:
           chmod +x dist/*.AppImage
           xvfb-run -a -s "-screen 0 1280x900x24" env APPIMAGE_EXTRACT_AND_RUN=1 ./dist/*.AppImage --demo --theme dark --screenshot "$PWD/shots/appimage.png"
 
+      # Both packages have to use their own FFmpeg, so the system's is hidden from them.
       - name: Convert real files with the installed package
-        run: bash tests/linux/e2e.sh convert-ultimator
+        run: HIDE_FFMPEG=1 bash tests/linux/e2e.sh convert-ultimator
 
-      # The .deb has installed the system's FFmpeg, so it is hidden here: the AppImage has to use its own.
       - name: Convert real files with the AppImage
         run: HIDE_FFMPEG=1 APPIMAGE_EXTRACT_AND_RUN=1 bash tests/linux/e2e.sh "$(ls "$PWD"/dist/*.AppImage)"
 

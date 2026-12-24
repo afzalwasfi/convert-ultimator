@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the FFmpeg programs that ship in the AppImage into a folder.
+# Puts the FFmpeg programs that ship in the Linux packages into a folder.
 # Usage: packaging/linux/get-ffmpeg.sh <folder>    (it is emptied first; the programs go into its bin folder)
 #
 # The download is one fixed build, kept in artifacts/ffmpeg and checked against its SHA-256

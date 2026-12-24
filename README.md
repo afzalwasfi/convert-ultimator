@@ -35,8 +35,6 @@ Windows may say "Windows protected your PC", because the installer isn't code-si
 
 Everything works straight away. You don't need Microsoft Office, LibreOffice or any other program.
 
-On Linux the `.deb` uses your system's FFmpeg, which `apt` installs with it. The AppImage and the Windows version bring their own.
-
 ## What it does
 
 - **Convert** to another format, a whole folder at a time. Subfolders are kept.

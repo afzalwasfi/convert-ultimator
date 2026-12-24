@@ -760,7 +760,7 @@ text is in LICENSE.txt, in the ffmpeg folder.
 FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
   https://ffmpeg.org
 
-The Windows setup, the portable zip and the Linux AppImage each include ffmpeg,
+The Windows setup, the portable zip, the .deb and the AppImage each include ffmpeg,
 ffprobe and the libraries that both share, from the same release:
   Version:        n9.1-7-gb19b76de55-20261130
   Built by:       BtbN, https://github.com/BtbN/FFmpeg-Builds
@@ -804,7 +804,7 @@ Windows, ffmpeg-n9.1-7-gb19b76de55-win64-gpl-shared-9.1.zip, configured with:
     --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm
     --extra-version=20261130
 
-Linux AppImage, ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-shared-9.1.tar.xz, configured with:
+Linux .deb and AppImage, ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-shared-9.1.tar.xz, configured with:
     --prefix=/ffbuild/prefix --pkg-config-flags=--static
     --pkg-config=pkg-config --cross-prefix=x86_64-ffbuild-linux-gnu-
     --arch=x86_64 --target-os=linux --enable-gpl --enable-version3

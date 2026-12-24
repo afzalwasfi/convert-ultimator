@@ -158,6 +158,8 @@ install -d -m 0755 \
     "$pkg/usr/share/applications"
 
 cp -R "$publish_dir/." "$pkg/opt/$pkg_name/"
+# Both packages carry their own FFmpeg, as the Windows version does. The app looks in this folder first.
+bash "$script_dir/get-ffmpeg.sh" "$pkg/opt/$pkg_name/ffmpeg"
 chmod -R u=rwX,go=rX "$pkg/opt/$pkg_name"
 chmod 0755 "$pkg/opt/$pkg_name/$exe_name"
 ln -s "/opt/$pkg_name/$exe_name" "$pkg/usr/bin/$pkg_name"
@@ -172,15 +174,14 @@ installed_size="$(du -sk "$pkg/opt" "$pkg/usr" | awk '{ total += $1 } END { prin
 #     ca-certificates, tzdata.
 #   Avalonia on X11: libx11-6, libice6, libsm6, libfontconfig1 (Avalonia docs) and
 #     libxrandr2, libxext6, libxi6, libxcursor1, libxfixes3 (loaded by Avalonia.X11), libgl1 (GLX).
-#   FFmpeg converts video and audio (only the AppImage carries its own copy). The Noto fonts are for documents in
-#     scripts that the fonts in the app do not have, such as Chinese or Hindi.
+#   Recommended Noto fonts: for documents in scripts that the fonts in the app do not have, such as Chinese or Hindi.
 cat > "$pkg/DEBIAN/control" <<EOF
 Package: $pkg_name
 Version: $deb_version
 Architecture: amd64
 Maintainer: $maintainer
 Installed-Size: $installed_size
-Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libgssapi-krb5-2, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, ca-certificates, tzdata, libx11-6, libice6, libsm6, libfontconfig1, libxrandr2, libxext6, libxi6, libxcursor1, libxfixes3, libgl1, ffmpeg
+Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libgssapi-krb5-2, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, ca-certificates, tzdata, libx11-6, libice6, libsm6, libfontconfig1, libxrandr2, libxext6, libxi6, libxcursor1, libxfixes3, libgl1
 Recommends: fonts-noto-core, fonts-noto-cjk
 Section: utils
 Priority: optional
@@ -207,8 +208,7 @@ install -d -m 0755 \
 
 cp -R "$publish_dir/." "$appdir/usr/lib/$pkg_name/"
 chmod 0755 "$appdir/usr/lib/$pkg_name/$exe_name"
-# An AppImage can't ask the system for FFmpeg as the .deb does. The app looks in this folder first.
-bash "$script_dir/get-ffmpeg.sh" "$appdir/usr/lib/$pkg_name/ffmpeg"
+cp -R "$pkg/opt/$pkg_name/ffmpeg" "$appdir/usr/lib/$pkg_name/"
 
 cat > "$appdir/AppRun" <<EOF
 #!/bin/sh
