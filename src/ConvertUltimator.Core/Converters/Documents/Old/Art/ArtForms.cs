@@ -127,6 +127,9 @@ internal static class ArtForms
 
     private static double Around(double degrees) => ((degrees % 360) + 360) % 360 * 60000;
 
+    /// <summary>The number of a form by its newer name, if it looks the same without any handles moved.</summary>
+    public static int? Number(string name) => Forms.Where(f => f.Value.Name == name && !f.Value.UpsideDown).Select(f => (int?)f.Key).FirstOrDefault();
+
     public static string? Name(int type) => Forms.GetValueOrDefault(type)?.Name;
 
     /// <summary>Lines have no inside to fill.</summary>

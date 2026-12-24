@@ -86,7 +86,7 @@ internal sealed partial class DocxFlowWriter
         _endKind = KindOf([.. notes.Where(n => n.AtEnd).Select(n => n.Mark)], NumberKind.LowerRoman);
     }
 
-    private static NumberKind KindOf(List<string> marks, NumberKind usual)
+    internal static NumberKind KindOf(List<string> marks, NumberKind usual)
     {
         foreach (var kind in Enum.GetValues<NumberKind>())
         {
@@ -491,7 +491,7 @@ internal sealed partial class DocxFlowWriter
     }
 
     /// <summary>Bookmark names: letters, digits and _, 40 at most, and no digit first.</summary>
-    private static string Mark(string id)
+    internal static string Mark(string id)
     {
         var name = string.Concat(id.Where(c => char.IsLetterOrDigit(c) || c == '_'));
         name = name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_') || name.Length != id.Length ? "_" + name : name;
