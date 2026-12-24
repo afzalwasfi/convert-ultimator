@@ -207,6 +207,9 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
             case "odt":
                 OdtFlowWriter.Write(flow, output, name, ct);
                 break;
+            case "rtf":
+                RtfWriter.Write(flow, output, name, ct);
+                break;
             case "txt" or "md" or "html" or "epub":
                 TextConverter.WriteText(FlowToSimple.Make(flow, ct), to, output, name, ct);
                 break;
@@ -229,6 +232,15 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         {
             case "pdf":
                 SheetPrinter.WritePdf(book, output, name, progress, ct);
+                break;
+            case "xlsx":
+                XlsxBookWriter.Write(book, output, ct);
+                break;
+            case "xls":
+                XlsBookWriter.Write(book, output, ct);
+                break;
+            case "ods":
+                OdsBookWriter.Write(book, output, ct);
                 break;
             default:
                 throw new NotSupportedException(to);
