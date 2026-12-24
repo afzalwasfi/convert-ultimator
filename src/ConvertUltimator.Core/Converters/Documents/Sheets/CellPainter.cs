@@ -526,6 +526,8 @@ internal sealed class CellPainter(Workbook book, WorkSheet sheet, SheetSizes siz
         {
             across = cell.Kind switch
             {
+                // Numbers in cells meant for text stand where text does.
+                CellKind.Number when style.Format == "@" => Across.Left,
                 CellKind.Number => sheet.RightToLeft ? Across.Left : Across.Right,
                 CellKind.Flag or CellKind.Error => Across.Center,
                 _ when style.Turn is 90 or -90 || style.Stacked => Across.Left,
