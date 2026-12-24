@@ -19,8 +19,6 @@ public sealed class TextConverter(IAppLog log) : IConverter
     /// <summary>All work and no waiting, so one for each core but one, which stays free for the window.</summary>
     public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
 
-    public EngineSetup? NeedsSetup => null;
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
         if (options.MergeIntoOne)

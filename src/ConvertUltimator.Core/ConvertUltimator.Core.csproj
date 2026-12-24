@@ -19,6 +19,11 @@
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
   </ItemGroup>
 
+  <!-- Linux doesn't have Calibri, Arial and the like. These have letters of the same widths, so documents keep their lines and pages. -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <Content Include="..\..\assets\fonts\*" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ConvertUltimator.Tests" />
   </ItemGroup>

@@ -89,7 +89,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<LaneViewModel> Lanes { get; } = [];
 
-    public ObservableCollection<SetupOffer> Offers { get; } = [];
 
     public IReadOnlyList<FileRow> Rows => _rows;
 
@@ -352,7 +351,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         Options.CanJoin = Lanes.Any(l => l.All.Count > 1 && _planner.CanJoin(l.Formats, l.Target, options));
         ShowLists();
-        UpdateOffers();
         UpdateTotals();
     }
 
@@ -413,38 +411,6 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var lane in Lanes)
         {
             lane.Show(ShowOnlyFailed);
-        }
-    }
-
-    // ---- Programs to set up ----
-
-    private void UpdateOffers()
-    {
-        var needed = Lanes.Where(l => l.Setup is not null).GroupBy(l => l.Setup!.Name).ToDictionary(g => g.Key, g => (g.First().Setup, Files: g.Sum(l => l.WaitingForSetup)));
-        foreach (var offer in Offers.Where(o => !o.IsInstalling && (!needed.TryGetValue(o.Name, out var n) || n.Files == 0)).ToList())
-        {
-            Offers.Remove(offer);
-        }
-
-        foreach (var (name, (setup, files)) in needed.Where(n => n.Value.Files > 0))
-        {
-            var offer = Offers.FirstOrDefault(o => o.Name == name);
-            if (offer is null)
-            {
-                Offers.Add(offer = new SetupOffer(setup!, _log, EnginesChanged, u => OpenUrl(u)));
-            }
-
-            offer.Files = files;
-        }
-    }
-
-    /// <summary>Asks the converters again what they can do, for example after a program was installed by hand.</summary>
-    public void EnginesChanged()
-    {
-        if (!IsRunning)
-        {
-            _planner.Forget();
-            Rebuild();
         }
     }
 
@@ -692,10 +658,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var joined = Lanes.Where(l => l.Joins && l.Pending > 0).ToList();
             StatusText = _rows.Count == 0 ? string.Empty : $"{Texts.Files(_rows.Count)}, {Texts.Size(_rows.Sum(r => r.File.Bytes))}";
-            var left = _rows.Count - t.Pending - t.Setup;
+            var left = _rows.Count - t.Pending;
             var fine = _rows.Count(r => r.Decision.Verdict == Verdict.Already);
             DetailText = Options.Problem is { } problem && t.Pending > 0 ? problem
-                : left <= 0 ? t.Setup > 0 ? $"{Texts.Number(t.Setup)} {(t.Setup == 1 ? "waits" : "wait")} for {Offers.FirstOrDefault()?.Name}" : string.Empty
+                : left <= 0 ? string.Empty
                 : left == fine ? left == 1 ? "1 more already has the right format" : $"{Texts.Number(left)} more already have the right format"
                 : left == 1 ? "1 file is left as it is" : $"{Texts.Number(left)} files are left as they are";
             PrimaryText = t.Pending == 0 ? $"Nothing to {verb.ToLowerInvariant()}"

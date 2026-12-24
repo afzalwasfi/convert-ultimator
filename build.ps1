@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Builds the Windows release of Convert Ultimator: tests, publish, installer, portable zip and checksums.
+    Builds the Windows release of Convert Ultimator: FFmpeg, tests, publish, installer, portable zip and checksums.
 
 .DESCRIPTION
     Runs in Windows PowerShell 5.1 and PowerShell 7+.
@@ -48,6 +48,8 @@ $LicenseFile = Join-Path $Root 'LICENSE'
 $NoticesFile = Join-Path $Root 'THIRD-PARTY-NOTICES.txt'
 $PublishDir = Join-Path $Root 'publish\win-x64'
 $DistDir = Join-Path $Root 'dist'
+$FfmpegScript = Join-Path $Root 'packaging\windows\get-ffmpeg.ps1'
+$FfmpegDir = Join-Path $Root 'artifacts\ffmpeg\win-x64'
 $Runtime = 'win-x64'
 $ExeName = 'ConvertUltimator.exe'
 
@@ -272,18 +274,25 @@ Write-Host "dotnet: $dotnet"
 Write-Host "ISCC:   $iscc"
 Write-Host "Commit: $(if ($SourceRevision) { $SourceRevision } else { '(from the .NET SDK)' })"
 
+$oldTestFfmpeg = $env:CU_TEST_FFMPEG
 Push-Location $Root
 try {
-    # --- 1. Tests -------------------------------------------------------------
+    # --- 1. FFmpeg ------------------------------------------------------------
+    Write-Step 'Getting FFmpeg'
+    & $FfmpegScript -Destination $FfmpegDir
+
+    # --- 2. Tests -------------------------------------------------------------
     if ($SkipTests) {
         Write-Step 'Skipping tests (-SkipTests)'
     }
     else {
         Write-Step 'Running tests'
+        # The media tests use the copy that ships, not one from PATH.
+        $env:CU_TEST_FFMPEG = $FfmpegDir
         Invoke-Native $dotnet @('test', '-c', $Configuration) 'dotnet test'
     }
 
-    # --- 2. Publish -----------------------------------------------------------
+    # --- 3. Publish -----------------------------------------------------------
     Write-Step "Publishing $Runtime self-contained single file"
     if (Test-Path -LiteralPath $PublishDir) {
         Remove-Item -LiteralPath $PublishDir -Recurse -Force
@@ -316,6 +325,9 @@ try {
     # even with DebugType=none. Users don't need them, so keep them out of the packages.
     Get-ChildItem -LiteralPath $PublishDir -Filter '*.pdb' -File -Recurse | Remove-Item -Force
 
+    # In its own folder, where the app looks first. The setup and the zip take the whole publish folder.
+    Copy-Item -LiteralPath $FfmpegDir -Destination (Join-Path $PublishDir 'ffmpeg') -Recurse
+
     $productVersion = (Get-Item -LiteralPath $exePath).VersionInfo.ProductVersion
     Write-Host "Product version: $productVersion"
     if ($SourceRevision -and -not ($productVersion.StartsWith($Version) -and $productVersion.EndsWith($SourceRevision))) {
@@ -333,7 +345,7 @@ try {
         }
     }
 
-    # --- 3. Installer ---------------------------------------------------------
+    # --- 4. Installer ---------------------------------------------------------
     Write-Step 'Compiling installer with Inno Setup'
     Invoke-Native $iscc @(
         '/Qp',
@@ -348,7 +360,7 @@ try {
         Stop-Build "ISCC did not produce $setupPath."
     }
 
-    # --- 4. Portable zip ------------------------------------------------------
+    # --- 5. Portable zip ------------------------------------------------------
     Write-Step 'Creating portable zip'
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -369,7 +381,7 @@ try {
         $zip.Dispose()
     }
 
-    # --- 5. Checksums ---------------------------------------------------------
+    # --- 6. Checksums ---------------------------------------------------------
     Write-Step 'Writing SHA256SUMS-windows.txt'
     $lines = foreach ($file in @($setupPath, $zipPath)) {
         '{0}  {1}' -f (Get-Sha256 $file), (Split-Path -Leaf $file)
@@ -384,5 +396,6 @@ try {
     }
 }
 finally {
+    $env:CU_TEST_FFMPEG = $oldTestFfmpeg
     Pop-Location
 }

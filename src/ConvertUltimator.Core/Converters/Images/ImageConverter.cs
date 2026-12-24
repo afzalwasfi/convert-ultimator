@@ -19,8 +19,6 @@ public sealed class ImageConverter(IAppLog log) : IConverter
     // Nearly all steps use one thread, so one picture for each core. AVIF uses more, but was still fastest this way when measured.
     public int MaxParallel { get; } = Math.Max(2, Environment.ProcessorCount);
 
-    public EngineSetup? NeedsSetup => null;
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
         if (from.Group != FormatGroup.Image || !Readable.Value.Contains(from.Id))

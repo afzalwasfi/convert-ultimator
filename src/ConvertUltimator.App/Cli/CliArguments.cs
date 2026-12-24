@@ -14,7 +14,6 @@ public sealed record CliArguments(
     string? Out = null,
     bool Merge = false,
     bool Json = false,
-    bool Setup = false,
     bool Demo = false,
     bool Quiet = false,
     string? Error = null)
@@ -82,9 +81,6 @@ public sealed record CliArguments(
                     break;
                 case "--json":
                     result = result with { Json = true };
-                    break;
-                case "--setup":
-                    result = result with { Setup = true };
                     break;
                 case "--quiet":
                     result = result with { Quiet = true };

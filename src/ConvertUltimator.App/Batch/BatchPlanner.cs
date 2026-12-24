@@ -31,9 +31,6 @@ public enum Verdict
 {
     Ready,
 
-    /// <summary>A free program has to be set up first.</summary>
-    NeedsSetup,
-
     /// <summary>It already is what was asked for.</summary>
     Already,
     Impossible,
@@ -41,7 +38,7 @@ public enum Verdict
 
 /// <param name="To">The format it gets. Null when nothing will happen.</param>
 /// <param name="Reason">Why nothing will happen, in words for the user.</param>
-public sealed record Decision(Verdict Verdict, FileFormat? To = null, IConverter? Converter = null, EngineSetup? Setup = null, string? Reason = null);
+public sealed record Decision(Verdict Verdict, FileFormat? To = null, IConverter? Converter = null, string? Reason = null);
 
 /// <summary>Files that share one target format.</summary>
 /// <param name="To">Null keeps each file's own format.</param>
@@ -119,9 +116,7 @@ public sealed class BatchPlanner(ConversionEngine engine)
                 : options.Job == Job.Compress ? $"{from.Label} files can't be made smaller." : $"{from.Label} can't be saved again with these options.");
         }
 
-        return converter.NeedsSetup is { } setup
-            ? new Decision(Verdict.NeedsSetup, to, converter, setup, $"Waits for {setup.Name}.")
-            : new Decision(Verdict.Ready, to, converter);
+        return new Decision(Verdict.Ready, to, converter);
     }
 
     /// <summary>
@@ -154,10 +149,6 @@ public sealed class BatchPlanner(ConversionEngine engine)
         to?.Id == "pdf" && options.Job == Job.Convert && from.Count > 0
         && from.All(f => f.Group == FormatGroup.Image || f == to)
         && from.Select(f => engine.Pick(f, to, options.ForEngine(join: true))).Distinct().ToList() is [{ }];
-
-    /// <summary>What has to be set up before a joined file can be made.</summary>
-    public EngineSetup? JoinNeeds(IReadOnlyCollection<FileFormat> from, FileFormat to, BatchOptions options) =>
-        engine.Pick(from.First(), to, options.ForEngine(join: true))?.NeedsSetup;
 
     /// <summary>
     /// One group per kind. When the files of a kind have no format in common, it is split until each part has one:
@@ -215,7 +206,7 @@ public sealed class BatchPlanner(ConversionEngine engine)
             if (group is { Join: true, To: { } one, Files.Count: > 1 })
             {
                 var join = options.ForEngine(join: true);
-                if (engine.Pick(group.Files[0].Format, one, join) is { NeedsSetup: null } converter)
+                if (engine.Pick(group.Files[0].Format, one, join) is { } converter)
                 {
                     Add(converter, new Run(group.Files, one, join));
                 }
