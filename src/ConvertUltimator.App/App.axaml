@@ -1,0 +1,30 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ConvertUltimator.App.App"
+             Name="Convert Ultimator"
+             RequestedThemeVariant="Default">
+
+  <!-- Resources first: the styles below look tokens up with StaticResource. -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://ConvertUltimator/Styles/Tokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <!--
+      Fluent2 derives its accent fills by shifting HSL lightness (-0.112 in light, +0.275 in dark),
+      and resolves them statically, so overriding the brushes has no effect. These inputs are
+      pre-compensated so the rendered fills land on #C23C00 (light) and #FF9A63 (dark).
+    -->
+    <Fluent2Theme>
+      <Fluent2Theme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#FB4E00" />
+        <ColorPaletteResources x:Key="Dark" Accent="#D64B00" />
+      </Fluent2Theme.Palettes>
+    </Fluent2Theme>
+    <StyleInclude Source="avares://ConvertUltimator/Styles/Controls.axaml" />
+  </Application.Styles>
+</Application>

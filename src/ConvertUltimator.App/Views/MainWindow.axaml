@@ -1,0 +1,251 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:b="using:ConvertUltimator.App.Branding"
+        xmlns:c="using:ConvertUltimator.App.Controls"
+        xmlns:v="using:ConvertUltimator.App.Views"
+        xmlns:vm="using:ConvertUltimator.App.ViewModels"
+        x:Class="ConvertUltimator.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Width="1180" Height="760" MinWidth="720" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PageBrush}" Foreground="{DynamicResource InkBrush}"
+        Classes.reduce-motion="{Binding ReduceMotion}"
+        DragDrop.AllowDrop="True"
+        Title="{Binding WindowTitle}">
+
+  <LayoutTransformControl x:Name="Scaler">
+    <Panel x:Name="Root">
+      <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- The band: name, jobs, adding files -->
+        <Border x:Name="Band" Grid.Row="0" Background="{DynamicResource BandBrush}" Padding="16,10">
+          <Grid x:Name="BandGrid" ColumnDefinitions="*,Auto,*">
+            <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="10">
+              <b:AppMarkView Width="34" Height="34" IsBare="True" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+              <TextBlock x:Name="Wordmark" Classes="subtitle onband" Text="Convert Ultimator" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Border Grid.Column="1" Background="{DynamicResource BandWellBrush}" CornerRadius="6" Padding="3" IsEnabled="{Binding IsEditable}" VerticalAlignment="Center">
+              <StackPanel x:Name="Jobs" DataContext="{Binding Options}" x:DataType="vm:OptionsViewModel" Orientation="Horizontal" Spacing="2" KeyDown="OnJobKeyDown" AutomationProperties.Name="What to do">
+                <RadioButton Theme="{StaticResource JobTab}" GroupName="job" Content="Convert" IsChecked="{Binding IsConvert}" ToolTip.Tip="Convert (Ctrl+1)" />
+                <RadioButton Theme="{StaticResource JobTab}" GroupName="job" Content="Compress" IsChecked="{Binding IsCompress}" ToolTip.Tip="Compress (Ctrl+2)" />
+                <RadioButton x:Name="ResizeTab" Theme="{StaticResource JobTab}" GroupName="job" Content="Resize images" AutomationProperties.Name="Resize images" IsChecked="{Binding IsResize}" ToolTip.Tip="Resize images (Ctrl+3)" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+              <Button Theme="{StaticResource BandButton}" Click="OnAddFiles" IsVisible="{Binding IsEditable}" AutomationProperties.Name="Add files" ToolTip.Tip="Add files (Ctrl+O)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:IconView Classes="onband" Data="{StaticResource IconAdd}" />
+                  <TextBlock Classes="onband strong" Text="Add files" IsVisible="{Binding IsWide}" />
+                </StackPanel>
+              </Button>
+              <Button Theme="{StaticResource BandButton}" Click="OnAddFolder" IsVisible="{Binding IsEditable}" AutomationProperties.Name="Add folder" ToolTip.Tip="Add a folder (Ctrl+Shift+O)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:IconView Classes="onband" Data="{StaticResource IconFolder}" />
+                  <TextBlock x:Name="AddFolderText" Classes="onband strong" Text="Add folder" IsVisible="{Binding IsWide}" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="SettingsButton" Theme="{StaticResource BandButton}" Command="{Binding ToggleSettingsCommand}" Padding="0" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+                <c:IconView Classes="onband" Data="{StaticResource IconAdjust}" HorizontalAlignment="Center" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Nothing yet: what to do, and what can be read -->
+        <ScrollViewer Grid.Row="1" Grid.RowSpan="2" IsVisible="{Binding IsEmpty}">
+          <StackPanel MaxWidth="760" Margin="24,40,24,24" Spacing="28" VerticalAlignment="Center">
+            <StackPanel Spacing="20">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="display" Text="{Binding EmptyTitle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="1" />
+                <TextBlock Classes="muted" Text="As many as you like, all kinds together. They stay on this computer, and the originals are never changed." TextWrapping="Wrap" />
+              </StackPanel>
+              <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10" IsVisible="{Binding !IsScanning}">
+                <Button x:Name="FirstButton" Classes="press" Theme="{StaticResource MainButton}" Content="Add files" Click="OnAddFiles" />
+                <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="Add folder" Click="OnAddFolder" MinHeight="44" Padding="20,0" />
+                <TextBlock Classes="muted" Text="or paste with Ctrl+V" VerticalAlignment="Center" Margin="6,0,0,0" />
+              </WrapPanel>
+              <StackPanel Spacing="10" MinHeight="44" IsVisible="{Binding IsScanning}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding ScanText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                  <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Content="Cancel" Command="{Binding CancelScanCommand}" />
+                </Grid>
+                <ProgressBar IsIndeterminate="True" Height="4" AutomationProperties.Name="Looking through the files" />
+              </StackPanel>
+              <TextBlock Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="{StaticResource SurfaceRadius}" ClipToBounds="True">
+              <ItemsControl ItemsSource="{Binding Kinds}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:KindInfo">
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,-1" Padding="16,12" ToolTip.Tip="{Binding AllFormats}">
+                      <Grid ColumnDefinitions="Auto,104,*,Auto" MinHeight="32">
+                        <c:KindTile Kind="{Binding Kind}" Width="32" Height="32" Margin="0,0,12,0" />
+                        <TextBlock Grid.Column="1" Classes="strong" Text="{Binding Title}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Formats}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding AllFormats}" />
+                        <TextBlock Grid.Column="3" Classes="muted" Text="{Binding More}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AccessibilityView="Raw" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Files and options -->
+        <Grid Grid.Row="1" x:Name="Work" ColumnDefinitions="*,304" IsVisible="{Binding HasFiles}">
+          <!-- Messages scroll away with the lanes. The right margin is where the scroll bar goes, so it never covers a lane. -->
+          <ScrollViewer x:Name="LaneScroller" HorizontalScrollBarVisibility="Disabled" Margin="16,16,0,12" IsVisible="{Binding ShowLanes}">
+            <StackPanel Margin="0,0,16,0">
+            <StackPanel x:Name="Messages">
+              <Border Classes="notice reveal" IsVisible="{Binding IsScanning}" Margin="0,0,0,8">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                  <TextBlock Text="{Binding ScanText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                  <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Content="Cancel" Command="{Binding CancelScanCommand}" />
+                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" IsIndeterminate="True" Height="4" Margin="0,8,0,4" AutomationProperties.Name="Looking through the files" />
+                </Grid>
+              </Border>
+
+              <Border Classes="notice reveal" IsVisible="{Binding HasNote}" Margin="0,0,0,8" Padding="16,4,8,4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Note}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                  <Button Grid.Column="1" Theme="{StaticResource SubtleButton}" Width="32" Padding="0" HorizontalContentAlignment="Center" Command="{Binding DismissNoteCommand}"
+                          AutomationProperties.Name="Dismiss" ToolTip.Tip="Dismiss">
+                    <c:IconView Data="{StaticResource IconClose}" />
+                  </Button>
+                </Grid>
+              </Border>
+
+              <!-- A program that some files wait for -->
+              <ItemsControl ItemsSource="{Binding Offers}" IsVisible="{Binding IsEditable}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SetupOffer">
+                    <Border Classes="notice offer reveal" Margin="0,0,0,8">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Classes="strong" Text="{Binding Title}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.failed="{Binding HasError}" AutomationProperties.LiveSetting="Polite" />
+                          <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,4" IsVisible="{Binding IsInstalling}" AutomationProperties.Name="{Binding Text}" />
+                        </StackPanel>
+                        <Panel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="{Binding ButtonText}" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" />
+                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="{Binding SiteText}" Command="{Binding OpenSiteCommand}" IsVisible="{Binding CanOpenSite}" />
+                          <Button Classes="press" Theme="{StaticResource OutlineButton}" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsInstalling}" />
+                        </Panel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+              <ItemsControl x:Name="LaneList" ItemsSource="{Binding Lanes}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <!-- The room that is left is worked out in the code behind. -->
+                    <c:LanePanel ViewportHeight="{Binding #LaneList.MinHeight}" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LaneViewModel">
+                    <v:LaneView />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Grid.Column="1" x:Name="OptionsArea" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+                  IsVisible="{Binding ShowOptions}">
+            <v:OptionsView DataContext="{Binding Options}" IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsEditable}" />
+          </Border>
+        </Grid>
+
+        <!-- The deck: the tape, the numbers, the button -->
+        <Border x:Name="Deck" Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,14,16,14"
+                IsVisible="{Binding HasFiles}">
+          <StackPanel x:Name="DeckStack" Spacing="12">
+            <c:Tape Height="16" Segments="{Binding Tape}" ReduceMotion="{Binding ReduceMotion}" AutomationProperties.Name="{Binding TapeName}" />
+            <Grid x:Name="DeckRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="10">
+              <StackPanel VerticalAlignment="Center">
+                <WrapPanel Orientation="Horizontal" ItemSpacing="8">
+                  <TextBlock Classes="subtitle figures" Text="{Binding StatusText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                  <Button Theme="{StaticResource LinkButton}" MinHeight="24" Content="{Binding RetryText}" Command="{Binding RetryCommand}"
+                          IsVisible="{Binding RetryText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="Try the failed files again" />
+                  <Button Theme="{StaticResource LinkButton}" MinHeight="24" Content="{Binding ShowFailedText}" Click="OnToggleFailed"
+                          IsVisible="{Binding ShowFailedText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </WrapPanel>
+                <TextBlock x:Name="Details" Classes="muted figures" Text="{Binding DetailText}" TextWrapping="Wrap" MinHeight="20" />
+              </StackPanel>
+              <StackPanel x:Name="DeckButtons" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Button Classes="press" Theme="{StaticResource OutlineButton}" MinHeight="44" Content="{Binding OptionsToggleText}" Command="{Binding ToggleOptionsCommand}" IsVisible="{Binding ShowOptionsToggle}" />
+                <Button Classes="press" Theme="{StaticResource OutlineButton}" MinHeight="44" Content="{Binding SecondaryText}" Command="{Binding SecondaryCommand}"
+                        IsVisible="{Binding SecondaryText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button x:Name="MainAction" Classes="press" Theme="{StaticResource MainButton}" MinWidth="200" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}"
+                        IsVisible="{Binding IsEditable}" ToolTip.Tip="Ctrl+Enter" />
+                <Button x:Name="StopAction" Classes="press" Theme="{StaticResource OutlineButton}" MinHeight="44" MinWidth="200" Content="Stop" Command="{Binding StopCommand}"
+                        IsVisible="{Binding IsRunning}" IsEnabled="{Binding !IsStopping}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Something is held over the window -->
+      <Border x:Name="DropSign" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource ScrimBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="4">
+        <Border Background="{DynamicResource AccentBrush}" CornerRadius="{StaticResource SurfaceRadius}" Padding="28,16" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Classes="title" Foreground="{DynamicResource OnAccentBrush}" Text="Drop to add" />
+        </Border>
+      </Border>
+
+      <!-- Settings: a pane over the right edge -->
+      <Panel IsVisible="{Binding IsSettingsOpen}">
+        <Border Background="{DynamicResource ScrimBrush}" PointerPressed="OnScrimPressed" />
+        <Border Classes="pane" MaxWidth="400" HorizontalAlignment="Right" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" IsVisible="{Binding IsSettingsOpen}" KeyboardNavigation.TabNavigation="Cycle">
+          <Grid RowDefinitions="Auto,*" Width="{Binding #Root.Bounds.Width}" MaxWidth="400">
+            <Grid ColumnDefinitions="*,Auto" Margin="24,20,16,8">
+              <TextBlock Classes="title" Text="Settings" VerticalAlignment="Center" />
+              <Button Grid.Column="1" x:Name="CloseSettingsButton" Theme="{StaticResource SubtleButton}" Width="32" Height="32" Padding="0"
+                      HorizontalContentAlignment="Center" Command="{Binding ToggleSettingsCommand}" AutomationProperties.Name="Close settings" ToolTip.Tip="Close settings">
+                <c:IconView Data="{StaticResource IconClose}" />
+              </Button>
+            </Grid>
+            <ScrollViewer Grid.Row="1">
+              <StackPanel Margin="24,8,24,24" Spacing="24">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="subtitle" Text="Appearance" />
+                  <RadioButton GroupName="theme" Content="Match my system" IsChecked="{Binding ThemeIsSystem}" />
+                  <RadioButton GroupName="theme" Content="Light" IsChecked="{Binding ThemeIsLight}" />
+                  <RadioButton GroupName="theme" Content="Dark" IsChecked="{Binding ThemeIsDark}" />
+                  <TextBlock Text="Text size" Margin="0,10,0,0" />
+                  <ComboBox ItemsSource="{Binding TextSizes}" SelectedItem="{Binding ChosenTextSize}" MinWidth="200" MinHeight="36" AutomationProperties.Name="Text size" />
+                  <CheckBox Content="Reduce motion" IsChecked="{Binding ReduceMotion}" Margin="0,8,0,0" />
+                </StackPanel>
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="subtitle" Text="Troubleshooting" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="What went wrong with a file is written to a daily log on this computer." />
+                  <Button Theme="{StaticResource OutlineButton}" Content="Open log folder" Command="{Binding OpenLogFolderCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="subtitle" Text="About" Margin="0,0,0,4" />
+                  <TextBlock Text="{Binding VersionText}" TextWrapping="Wrap" />
+                  <Button Theme="{StaticResource LinkButton}" Padding="0" Command="{Binding OpenProjectPageCommand}" HorizontalAlignment="Left" AutomationProperties.Name="Open the project on GitHub">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="github.com/afzalwasfi/convert-ultimator" Foreground="{DynamicResource AccentBrush}" />
+                      <c:IconView Data="{StaticResource IconOpen}" Width="12" Height="12" Foreground="{DynamicResource AccentBrush}" />
+                    </StackPanel>
+                  </Button>
+                  <TextBlock Classes="muted" Text="MIT License" />
+                  <TextBlock Classes="muted" Text="Made by afzalwasfi" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Panel>
+    </Panel>
+  </LayoutTransformControl>
+</Window>

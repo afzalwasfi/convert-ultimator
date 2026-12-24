@@ -1,0 +1,175 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Read-only by default. Only the job that publishes the release can write.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+# Actions are pinned to full commit SHAs, with the release tag in a comment.
+# No NuGet cache here: release packages are always built from a clean restore.
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare tag with Directory.Build.props
+        id: version
+        shell: bash
+        run: |
+          version="$(sed -n 's:.*<Version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</Version>.*:\1:p' Directory.Build.props | head -n 1)"
+          tag="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ] || [ "$version" != "$tag" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match <Version>${version}</Version> in Directory.Build.props. Bump the version there, then tag v<Version>."
+            exit 1
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Version ${version} is not a version such as 1.2.3 or 1.2.3-beta.1."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows packages
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Ensure Inno Setup
+        shell: powershell
+        run: |
+          # Inno Setup 6 is preinstalled on the windows-latest image. Install it only if it is missing.
+          $known = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+          )
+          if ((Get-Command ISCC.exe -ErrorAction SilentlyContinue) -or ($known | Where-Object { Test-Path $_ })) {
+            Write-Host 'Inno Setup is installed.'
+          } else {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # Windows PowerShell 5.1, the same shell build.ps1 is tested with locally.
+      # build.ps1 runs the tests first and stops if any fail. It stamps the checked-out
+      # commit into the version and refuses to build if it isn't the tagged commit.
+      - name: Test and build installer and portable zip
+        shell: powershell
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: ./build.ps1 -Version $env:VERSION
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux packages
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # build-linux.sh only publishes, so run the tests on Linux here. A failure stops the release.
+      - name: Test
+        run: dotnet test -c Release
+
+      # dpkg-deb ships with dpkg, and appimagetool is downloaded by the script,
+      # so no extra packages are needed on the runner.
+      - name: Build .deb and AppImage
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash packaging/linux/build-linux.sh "$VERSION"
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      # One SHA256SUMS.txt covers every Windows and Linux asset. Stop if any asset is missing from it.
+      - name: Merge and verify checksums
+        shell: bash
+        working-directory: dist
+        run: |
+          cat SHA256SUMS-windows.txt SHA256SUMS-linux.txt > SHA256SUMS.txt
+          rm SHA256SUMS-windows.txt SHA256SUMS-linux.txt
+          sha256sum -c --strict SHA256SUMS.txt
+          for f in *.exe *.zip *.deb *.AppImage; do
+            [ -e "$f" ] || { echo "::error::No file matches $f."; exit 1; }
+            awk -v f="$f" '$2 == f || $2 == "*" f { found = 1 } END { exit !found }' SHA256SUMS.txt \
+              || { echo "::error::$f is not listed in SHA256SUMS.txt."; exit 1; }
+          done
+          ls -l
+          cat SHA256SUMS.txt
+
+      - name: Create release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          name: Convert Ultimator ${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.deb
+            dist/*.AppImage
+            dist/SHA256SUMS.txt

@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:ConvertUltimator.App.Controls"
+             xmlns:vm="using:ConvertUltimator.App.ViewModels"
+             x:Class="ConvertUltimator.App.Views.LaneView"
+             x:DataType="vm:LaneViewModel">
+
+  <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+          CornerRadius="{StaticResource SurfaceRadius}" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*">
+
+      <!-- Header: what it is on the left, what it becomes on the right -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" MinHeight="56">
+        <Button Theme="{StaticResource SubtleButton}" Command="{Binding ToggleCommand}" Padding="12,8,8,8" CornerRadius="0"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                FocusAdorner="{StaticResource InnerFocusRing}" AutomationProperties.Name="{Binding ToggleName}">
+          <Grid ColumnDefinitions="Auto,Auto,*">
+            <Panel Width="16" Margin="0,0,10,0">
+              <c:IconView Data="{StaticResource IconChevronRight}" Foreground="{DynamicResource MutedInkBrush}" IsVisible="{Binding !IsExpanded}" />
+              <c:IconView Data="{StaticResource IconChevronDown}" Foreground="{DynamicResource MutedInkBrush}" IsVisible="{Binding IsExpanded}" />
+            </Panel>
+            <c:KindTile Grid.Column="1" Kind="{Binding Kind}" Width="36" Height="36" Margin="0,0,12,0" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+              <DockPanel HorizontalSpacing="8" LastChildFill="False">
+                <TextBlock Classes="strong" Text="{Binding Title}" />
+                <TextBlock Classes="muted figures" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}" />
+                <c:StatusIcon Tone="Failed" Width="16" Height="16" VerticalAlignment="Center" IsVisible="{Binding HasFailures}" />
+              </DockPanel>
+              <TextBlock Classes="caption muted" Text="{Binding FormatsText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Grid>
+        </Button>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="8,0,4,0">
+          <c:IconView Data="{StaticResource IconArrowRight}" Foreground="{DynamicResource MutedInkBrush}" IsVisible="{Binding CanPick}" />
+          <Button x:Name="PickButton" Classes="press" Theme="{StaticResource OutlineButton}" Command="{Binding OpenPickerCommand}" MinWidth="96" Padding="12,0,8,0"
+                  HorizontalContentAlignment="Stretch" IsVisible="{Binding CanPick}"
+                  IsEnabled="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).IsEditable, FallbackValue=True}"
+                  AutomationProperties.Name="{Binding TargetAccessibleName}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding TargetText}" FontWeight="SemiBold" />
+              <c:IconView Grid.Column="1" Data="{StaticResource IconChevronDown}" Margin="8,0,0,0" />
+            </Grid>
+          </Button>
+          <TextBlock Classes="muted" Text="{Binding IdleText}" VerticalAlignment="Center" IsVisible="{Binding !CanPick}" />
+
+          <Popup x:Name="PickerPopup" PlacementTarget="PickButton" Placement="BottomEdgeAlignedRight" HorizontalOffset="20"
+                 IsOpen="{Binding Picker.IsOpen, Mode=TwoWay}" IsLightDismissEnabled="True" ShouldUseOverlayLayer="True" InheritsTransform="True"
+                 Opened="OnPickerOpened" Closed="OnPickerClosed">
+            <Border x:Name="PickerBox" DataContext="{Binding Picker}" x:DataType="vm:FormatPicker" Width="288" TextElement.Foreground="{DynamicResource InkBrush}" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource SurfaceRadius}" BoxShadow="{DynamicResource PopupShadow}" Padding="8" Margin="20,4,20,28">
+              <DockPanel MaxHeight="360">
+                <TextBox x:Name="PickerSearch" DockPanel.Dock="Top" Margin="0,0,0,8" Text="{Binding Query}" PlaceholderText="Search formats"
+                         AutomationProperties.Name="Search formats">
+                  <TextBox.InnerLeftContent>
+                    <c:IconView Data="{StaticResource IconSearch}" Foreground="{DynamicResource MutedInkBrush}" Margin="10,0,0,0" />
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBlock DockPanel.Dock="Top" Classes="muted" Text="These files can't become that format." Margin="12,8" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
+                <ListBox x:Name="PickerList" Classes="formats" ItemsSource="{Binding Items}" SelectedItem="{Binding Highlighted}"
+                         Tapped="OnPickerTapped" AutomationProperties.Name="Formats">
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem" x:DataType="vm:PickerItem">
+                      <Setter Property="IsEnabled" Value="{Binding IsOption}" />
+                      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                    </Style>
+                  </ListBox.Styles>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PickerItem">
+                      <Panel>
+                        <TextBlock Classes="caption muted strong" Text="{Binding Label}" IsVisible="{Binding IsHeading}" VerticalAlignment="Bottom" Margin="0,8,0,6" />
+                        <Grid ColumnDefinitions="60,*,Auto" IsVisible="{Binding IsOption}" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                          <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                          <c:IconView Grid.Column="2" Data="{StaticResource IconCheck}" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsCurrent}" Margin="8,0,0,0" />
+                        </Grid>
+                      </Panel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </Border>
+          </Popup>
+        </StackPanel>
+
+        <Button Grid.Column="2" Theme="{StaticResource SubtleButton}" Command="{Binding RemoveAllCommand}" Width="32" Height="32" Padding="0" Margin="4,0,12,0"
+                HorizontalContentAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Remove these files from the list"
+                IsVisible="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).IsEditable, FallbackValue=True}"
+                AutomationProperties.Name="{Binding Title, StringFormat='Remove all from the list: {0}'}">
+          <c:IconView Data="{StaticResource IconClose}" Foreground="{DynamicResource MutedInkBrush}" />
+        </Button>
+      </Grid>
+
+      <!-- Files -->
+      <Border Grid.Row="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" IsVisible="{Binding IsExpanded}">
+        <ListBox x:Name="Files" Classes="files" ItemsSource="{Binding Rows}" SelectionMode="Multiple" KeyDown="OnFilesKeyDown" DoubleTapped="OnFileDoubleTapped"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Title}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ContextMenu>
+            <ContextMenu Opening="OnMenuOpening">
+              <MenuItem x:Name="OpenItem" Header="Open" Click="OnOpenFile" />
+              <MenuItem x:Name="ShowItem" Header="Show in folder" Click="OnShowFile" />
+              <Separator />
+              <MenuItem x:Name="RemoveItem" Header="Remove from the list" InputGesture="Delete" Click="OnRemoveFiles" />
+            </ContextMenu>
+          </ListBox.ContextMenu>
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem" x:DataType="vm:FileRow">
+              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FileRow">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Background="Transparent">
+                <c:Thumbnail Width="36" Height="36" Margin="26,0,12,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock Text="{Binding Name}" TextTrimming="PrefixCharacterEllipsis" />
+                  <Panel Height="16">
+                    <TextBlock Classes="caption muted" Classes.failed="{Binding IsFailed}" Text="{Binding Caption}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding Caption}" IsVisible="{Binding !IsRunning}" />
+                    <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="4" MinWidth="0" MaxWidth="320" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                 IsVisible="{Binding IsRunning}" AutomationProperties.AccessibilityView="Raw" />
+                  </Panel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="16,0,0,0" MinWidth="104" Spacing="1">
+                  <TextBlock Classes="figures" Text="{Binding Headline}" TextAlignment="Right" />
+                  <TextBlock Classes="caption muted figures" Classes.saving="{Binding IsSaving}" Text="{Binding Detail}" TextAlignment="Right" />
+                </StackPanel>
+                <c:StatusIcon Grid.Column="3" Tone="{Binding Tone}" Width="18" Height="18" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <Button Grid.Column="4" Classes="remove" Theme="{StaticResource SubtleButton}" Width="28" MinHeight="28" Padding="0" Margin="6,0,0,0" HorizontalContentAlignment="Center"
+                        IsTabStop="False" Click="OnRemoveRow" ToolTip.Tip="Remove from the list" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
+                        IsVisible="{Binding !IsRunning}">
+                  <c:IconView Data="{StaticResource IconClose}" Foreground="{DynamicResource MutedInkBrush}" />
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>
