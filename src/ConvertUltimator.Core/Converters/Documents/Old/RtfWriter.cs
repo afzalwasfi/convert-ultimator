@@ -157,7 +157,7 @@ internal sealed partial class RtfWriter
             {
                 var level = plan.Levels[i] ?? new Words.ListLevel([(string.Empty, -i - 1), (".", 0)], true, NumberKind.Decimal, 1, Look.Default, Look.Default, ListFollow.Tab, Side.Left, 36 * (i + 1), -18);
                 var (kind, side) = (level.Ordered ? KindNumber(level.Kind) : 23, level.Side switch { Side.Center => 1, Side.Right => 2, _ => 0 });
-                text.Append(CultureInfo.InvariantCulture, $"{{\\listlevel\\levelnfc{kind}\\levelnfcn{kind}\\leveljc{side}\\leveljcn{side}\\levelfollow{level.Follow switch { ListFollow.Space => 1, ListFollow.Nothing => 2, _ => 0 }}\\levelstartat{Math.Max(0, plan.Before[i] ?? level.Start)}\\levelspace0\\levelindent0");
+                text.Append(CultureInfo.InvariantCulture, $"{{\\listlevel\\levelnfc{kind}\\levelnfcn{kind}\\leveljc{side}\\leveljcn{side}\\levelfollow{level.Follow switch { ListFollow.Space => 1, ListFollow.Nothing => 2, _ => 0 }}\\levelstartat{Math.Max(0, (plan.Levels[i] is null ? plan.Before[i] : null) ?? level.Start)}\\levelspace0\\levelindent0");
 
                 // The text starts with its length, and numbers stand in it as the level they are of.
                 var (shown, places, length) = (new StringBuilder(), new StringBuilder(), 0);

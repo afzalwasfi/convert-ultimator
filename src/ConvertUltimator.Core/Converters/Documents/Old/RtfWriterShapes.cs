@@ -220,7 +220,10 @@ internal sealed partial class RtfWriter
         _out.Append(piece.AcrossFrom switch { Reference.Page => "\\shpbxpage", Reference.Margin => "\\shpbxmargin", _ => "\\shpbxcolumn" }).Append("\\shpbxignore");
         _out.Append(piece.DownFrom switch { Reference.Page => "\\shpbypage", Reference.Margin => "\\shpbymargin", _ => "\\shpbypara" }).Append("\\shpbyignore");
         _out.Append(piece.Wrap switch { Wrap.Above => "\\shpwr1", Wrap.Around => "\\shpwr2", _ => "\\shpwr3" });
-        _out.Append(CultureInfo.InvariantCulture, $"\\shpwrk0\\shpfblwtxt{(piece.Behind ? 1 : 0)}\\shpz{_shapes}\\shplid{1025 + ++_shapes}");
+
+        // LibreOffice takes the side that text goes around on for a wish to go around at all.
+        _out.Append(piece.Wrap == Wrap.Around ? "\\shpwrk0" : string.Empty);
+        _out.Append(CultureInfo.InvariantCulture, $"\\shpfblwtxt{(piece.Behind ? 1 : 0)}\\shpz{_shapes}\\shplid{1025 + ++_shapes}");
         _out.Append(Set("posrelh", piece.AcrossFrom switch { Reference.Page => 1, Reference.Margin => 0, _ => 2 })).Append(Set("posrelv", piece.DownFrom switch { Reference.Page => 1, Reference.Margin => 0, _ => 2 }));
         _out.Append(piece.Across is { } across ? Set("posh", across switch { Side.Center => 2, Side.Right => 3, _ => 1 }) : string.Empty);
         _out.Append(piece.Down is { } down ? Set("posv", down switch { Side.Center => 2, Side.Right => 3, _ => 1 }) : string.Empty);
