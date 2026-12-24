@@ -9,6 +9,37 @@ internal static class ChartCells
     /// <returns>A number or text for each cell, null for empty ones; or null when there is no such place.</returns>
     public static IReadOnlyList<object?>? Find(Workbook book, string formula)
     {
+        if (Place(book, formula) is not var (sheet, places))
+        {
+            return null;
+        }
+
+        var found = new List<object?>();
+        var end = sheet.Rows.Count == 0 ? -1 : sheet.Rows[^1].Index;
+        foreach (var area in PrintNames.Areas(places))
+        {
+            for (var r = area.Row; r <= Math.Min(area.LastRow, end); r++)
+            {
+                for (var c = area.Column; c <= area.LastColumn && found.Count < Most; c++)
+                {
+                    found.Add(sheet.Cell(r, c) switch
+                    {
+                        { Kind: CellKind.Number } cell => cell.Number,
+                        { Kind: CellKind.Text } cell => cell.Text,
+                        _ => null,
+                    });
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The first cell of the place, for how its number looks.</summary>
+    public static SheetCell? First(Workbook book, string formula) => Place(book, formula) is var (sheet, places) && PrintNames.Areas(places).Take(1).ToList() is [var area] ? sheet.Cell(area.Row, area.Column) : null;
+
+    private static (WorkSheet Sheet, string Places)? Place(Workbook book, string formula)
+    {
         formula = formula.Trim().TrimStart('(').TrimEnd(')');
         var last = formula[(formula.LastIndexOf('!') + 1)..];
         if (book.Names.Find(n => n.Name.Equals(last, StringComparison.OrdinalIgnoreCase)) is { } name)
@@ -28,24 +59,6 @@ internal static class ChartCells
             return null;
         }
 
-        var found = new List<object?>();
-        var end = sheet.Rows.Count == 0 ? -1 : sheet.Rows[^1].Index;
-        foreach (var area in PrintNames.Areas(formula))
-        {
-            for (var r = area.Row; r <= Math.Min(area.LastRow, end); r++)
-            {
-                for (var c = area.Column; c <= area.LastColumn && found.Count < Most; c++)
-                {
-                    found.Add(sheet.Cell(r, c) switch
-                    {
-                        { Kind: CellKind.Number } cell => cell.Number,
-                        { Kind: CellKind.Text } cell => cell.Text,
-                        _ => null,
-                    });
-                }
-            }
-        }
-
-        return found;
+        return (sheet, formula);
     }
 }

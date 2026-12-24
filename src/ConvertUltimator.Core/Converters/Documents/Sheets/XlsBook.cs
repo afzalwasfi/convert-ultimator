@@ -1,5 +1,6 @@
 using System.Text;
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using ConvertUltimator.Core.Converters.Documents.Office;
 using ConvertUltimator.Core.Converters.Documents.Old;
 using SkiaSharp;
@@ -42,10 +43,7 @@ internal sealed class XlsBook : IBiffNames
         _book.Digit = CellUnits.Digit(look);
         _book.Usual(_styles.Count > UsualStyle ? Style(_styles[UsualStyle]) : CellStyle.Default with { Font = look });
         _made.AddRange(_styles.Select(s => _book.Style(Style(s))));
-        for (var i = 0; i < _sheets.Count; i++)
-        {
-            ReadSheet(_book.Sheets[i], _sheets[i].At);
-        }
+        var readers = _sheets.Select((s, i) => ReadSheet(_book.Sheets[i], s.At)).ToList();
 
         foreach (var name in _names)
         {
@@ -56,6 +54,13 @@ internal sealed class XlsBook : IBiffNames
         }
 
         PrintNames.Apply(_book);
+
+        // Charts show cells of any sheet, so all of them have to be there.
+        for (var i = 0; i < readers.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            Draw(_book.Sheets[i], readers[i], _sheets[i].At);
+        }
     }
 
     public bool IsOld { get; private set; }
@@ -434,7 +439,7 @@ internal sealed class XlsBook : IBiffNames
         return own ? ((IBiffNames)this).Name(number) : number > 0 && number <= names.Count && names[number - 1] is { Length: > 0 } name && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.') ? name : null;
     }
 
-    private void ReadSheet(WorkSheet sheet, int start)
+    private XlsSheet ReadSheet(WorkSheet sheet, int start)
     {
         sheet.DefaultWidth = CellUnits.DefaultPoints(8, _book.Digit);
         sheet.DefaultHeight = CellUnits.LineHeight(_fonts.Count > 0 ? _fonts[0] : Look.Default);
@@ -454,8 +459,27 @@ internal sealed class XlsBook : IBiffNames
             reader.Read(first);
         }
 
-        XlsDrawings.Read(sheet, reader.Art.ToArray(), _art, reader.Objects, this);
+        return reader;
+    }
+
+    private void Draw(WorkSheet sheet, XlsSheet reader, int start)
+    {
+        if (reader.IsChart)
+        {
+            if (Chart(_file.Read(start)!.Value) is { } whole)
+            {
+                var print = sheet.Print;
+                var (width, height) = print.Landscape == print.Width < print.Height ? (print.Height, print.Width) : (print.Width, print.Height);
+                sheet.Items.Add(new ChartItem(new Anchor(-1, 0, 0, 0, Math.Max(50, width - print.Left - print.Right - 1), Math.Max(50, height - print.Top - print.Bottom - 1)), whole));
+            }
+
+            return;
+        }
+
+        XlsDrawings.Read(sheet, reader.Art.ToArray(), _art, reader.Objects, this, Chart);
         sheet.Tidy();
+
+        Chart? Chart(BiffRecord record) => XlsChart.Read(_file, record, this, _book);
     }
 
     public object SharedText(uint number) => number < _shared.Count ? _shared[(int)number] : string.Empty;

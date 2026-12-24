@@ -1,4 +1,5 @@
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using ConvertUltimator.Core.Converters.Documents.Old;
 using ConvertUltimator.Core.Converters.Documents.Old.Art;
@@ -15,7 +16,7 @@ internal static class XlsDrawings
 
     /// <param name="art">The drawing of this sheet.</param>
     /// <param name="shared">What all sheets share, such as the pictures.</param>
-    public static void Read(WorkSheet sheet, byte[] art, byte[]? shared, List<XlsObject> objects, XlsBook book)
+    public static void Read(WorkSheet sheet, byte[] art, byte[]? shared, List<XlsObject> objects, XlsBook book, Func<BiffRecord, Chart?> charts)
     {
         if (art.Length < 8)
         {
@@ -119,7 +120,7 @@ internal static class XlsDrawings
 
             if (thing is { Kind: 5 })
             {
-                return null;
+                return thing.Chart is { } start && charts(start) is { } chart ? new ChartItem(anchor, chart) : null;
             }
 
             if (shape.Type == 75 || own.Get(0x104, 0) > 0)
