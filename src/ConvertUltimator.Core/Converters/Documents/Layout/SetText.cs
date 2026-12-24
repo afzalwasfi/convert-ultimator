@@ -84,6 +84,9 @@ internal sealed class SetText
         _mixed |= setting.RightToLeft;
     }
 
+    /// <summary>Where each <see cref="MarkPiece"/> stands.</summary>
+    public List<(int At, object Tag)> Marks { get; } = [];
+
     public bool IsEmpty => _points.Count == 0;
 
     /// <summary>The longest part that can't be broken, and the whole on one line.</summary>
@@ -403,6 +406,9 @@ internal sealed class SetText
             case LinePiece line:
                 _breaks.Add(_points.Count);
                 Add('\n', line, line.Look);
+                break;
+            case MarkPiece mark:
+                Marks.Add((_points.Count, mark.Tag));
                 break;
             case BoxPiece:
                 Add(Object, piece, _looks.Count > 0 ? _looks[^1] : Look.Default);
