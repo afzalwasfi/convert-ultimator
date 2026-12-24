@@ -47,7 +47,7 @@ internal static partial class SheetWriter
         var book = file.AddWorkbookPart();
         book.Workbook = new Workbook();
         book.AddNewPart<WorkbookStylesPart>().Stylesheet = Styles();
-        var sheets = book.Workbook.AppendChild(new Sheets());
+        var sheets = book.Workbook.AppendChild(new DocumentFormat.OpenXml.Spreadsheet.Sheets());
         for (var t = 0; t < tables.Count; t++)
         {
             ct.ThrowIfCancellationRequested();

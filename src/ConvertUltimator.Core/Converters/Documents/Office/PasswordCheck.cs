@@ -29,7 +29,7 @@ internal static class PasswordCheck
         }
     }
 
-    /// <summary>LibreOffice opens anything it doesn't know as text, and would make pages of nonsense from it.</summary>
+    /// <summary>Neither an office file nor one of the texts that are often saved under such a name.</summary>
     public static bool IsUnreadable(string path, string format)
     {
         if (format is not ("doc" or "xls" or "ppt" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp"))

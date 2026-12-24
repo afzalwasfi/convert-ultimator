@@ -17,8 +17,6 @@ public sealed class PdfConverter(IAppLog log) : IConverter
     /// <summary>Pages are already read side by side, so two files keep the processor busy.</summary>
     public int MaxParallel => Environment.ProcessorCount >= 4 ? 2 : 1;
 
-    public EngineSetup? NeedsSetup => null;
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
         if (from.Id != "pdf")

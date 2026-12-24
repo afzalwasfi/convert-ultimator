@@ -33,13 +33,9 @@ Get the files from the [latest release](https://github.com/afzalwasfi/convert-ul
 
 Windows may say "Windows protected your PC", because the installer isn't code-signed. Compare the file with `SHA256SUMS.txt` from the same release, then choose **More info** and **Run anyway**.
 
-Video, audio, pictures, PDFs and most text and table files work straight away. One kind of files needs another free program:
+Everything works straight away. You don't need Microsoft Office, LibreOffice or any other program.
 
-| Files | Program | Windows | Linux |
-| --- | --- | --- | --- |
-| Old and OpenDocument office files, presentations, and making PDFs from documents | [LibreOffice](https://www.libreoffice.org) | **Set up** button, about 350 MB | Suggested by the `.deb`; otherwise from your package manager |
-
-The app asks before it sets anything up, and finds the program by itself if you already have it.
+On Linux the `.deb` uses your system's FFmpeg, which `apt` installs with it. The AppImage and the Windows version bring their own.
 
 ## What it does
 
@@ -60,9 +56,9 @@ Scanned pages have no text in them, so they stay pictures. Reading scans (OCR) i
 | Kind | From | To |
 | --- | --- | --- |
 | PDF | PDF | DOCX, RTF, TXT, HTML, MD, JPG, PNG, WebP, TIFF; its tables to XLSX and CSV |
-| Text documents | DOCX, DOC, ODT, RTF, TXT, HTML, MD, EPUB | each other, PDF, JPG, PNG, WebP, TIFF |
+| Text documents | DOCX, DOC, ODT, RTF, TXT, HTML, MD, EPUB | DOCX, ODT, RTF, TXT, HTML, MD, EPUB, PDF, JPG, PNG, WebP, TIFF |
 | Spreadsheets | XLSX, XLS, ODS, CSV, TSV | each other, PDF, HTML, MD |
-| Presentations | PPTX, PPT, ODP | each other, PDF, JPG, PNG, WebP, TIFF |
+| Presentations | PPTX, PPT, ODP | PPTX, ODP, PDF, JPG, PNG, WebP, TIFF |
 | Images | JPG, PNG, WebP, AVIF, HEIC, GIF, BMP, TIFF, ICO, SVG, PSD, JXL, JP2, TGA, DNG | JPG, PNG, WebP, AVIF, GIF, BMP, TIFF, ICO, JXL, JP2, TGA, PDF |
 | Video | MP4, MOV, MKV, WebM, AVI, WMV, FLV, MPG, TS, 3GP, OGV | each other, animated GIF, any audio format below |
 | Audio | MP3, WAV, M4A, AAC, FLAC, OGG, Opus, WMA, AIFF, AC3, AMR | each other, except AMR |
@@ -79,7 +75,6 @@ Measured on a laptop with an Intel Core i5-8250U (8 threads), while it was also 
 | PDF of 200 pages to Word | 2 to 7 s |
 | MOV to MP4, 720p | under a second; the video is copied without loss when it fits |
 | 16 songs of 3 minutes, WAV to MP3 | 13 to 20 s |
-| 20 short Word files to PDF | about 18 s, much of it LibreOffice starting |
 
 ## In the terminal
 
@@ -96,7 +91,7 @@ convert-ultimator formats heic
 ## Your files
 
 - Originals are only read. Results get a free name, such as `photo (2).jpg`, so nothing is overwritten.
-- Everything runs on your computer. The app goes online only when you ask it to set up LibreOffice.
+- Everything runs on your computer. The app never goes online.
 - Files are treated as untrusted: the converters are set up not to load other files or web pages that a document or picture points to. Passwords aren't bypassed; a locked file is reported as locked.
 
 ## Build it yourself
