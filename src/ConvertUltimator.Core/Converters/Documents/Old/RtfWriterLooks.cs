@@ -15,7 +15,7 @@ internal sealed class RtfWriterLooks
 {
     internal sealed record Style(int Number, string Name, string[] Paragraph, string[] Letters);
 
-    private static readonly FlowParagraph Bare = new([]) { NoLonelyLines = false };
+    private const int LonelyLines = 9;
 
     private readonly Dictionary<string, int> _fonts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SKColor> _colors = [];
@@ -25,7 +25,10 @@ internal sealed class RtfWriterLooks
 
     public RtfWriterLooks(Flow flow)
     {
-        _usual = Paragraph(Bare);
+        _usual = Paragraph(new FlowParagraph([]));
+
+        // Whether lonely lines are allowed is up to a setting of the whole file, so it is always said.
+        _usual[LonelyLines] = string.Empty;
         var groups = new Dictionary<string, List<FlowParagraph>> { ["Normal"] = [] };
         foreach (var paragraph in FlowParts.Paragraphs(flow))
         {
