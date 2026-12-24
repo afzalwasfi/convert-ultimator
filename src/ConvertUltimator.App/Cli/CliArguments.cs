@@ -24,6 +24,7 @@ public sealed record CliArguments(
         var result = new CliArguments([], [], new BatchOptions(job));
         var paths = new List<string>();
         var onlyPaths = false;
+        var fill = false;
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
@@ -71,7 +72,7 @@ public sealed record CliArguments(
                     result = result with { Options = result.Options with { Resize = mode, Width = width, Height = height } };
                     break;
                 case "--fill":
-                    result = result with { Options = result.Options with { Resize = ResizeMode.Fill } };
+                    fill = true;
                     break;
                 case "--strip":
                     result = result with { Options = result.Options with { RemoveMetadata = true } };
@@ -100,6 +101,12 @@ public sealed record CliArguments(
             {
                 return result with { Error = problem };
             }
+        }
+
+        // Only now, so --fill may also come before --resize.
+        if (fill)
+        {
+            result = result with { Options = result.Options with { Resize = ResizeMode.Fill, Height = result.Options.Resize == ResizeMode.Percent ? 0 : result.Options.Height } };
         }
 
         var o = result.Options;

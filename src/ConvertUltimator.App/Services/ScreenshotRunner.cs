@@ -34,6 +34,10 @@ internal static class ScreenshotRunner
 
             // Running is caught in the act; everything else gets time to settle and load its pictures.
             await Task.Delay(options.ScreenshotState == ScreenshotState.Running ? 60 : 900);
+            while (Thumbnails.Busy > 0 && options.ScreenshotState != ScreenshotState.Running)
+            {
+                await Task.Delay(100);
+            }
             Capture(window, options.ScreenshotPath!);
             desktop.Shutdown(0);
         }
@@ -72,7 +76,8 @@ internal static class ScreenshotRunner
         };
         if (state == ScreenshotState.Scanning)
         {
-            _ = vm.AddAsync(files);
+            await vm.AddAsync(files);
+            vm.ScanText = "Looking through Holiday videos";
             return;
         }
 
@@ -110,6 +115,11 @@ internal static class ScreenshotRunner
             case ScreenshotState.Running or ScreenshotState.Stopped:
                 // Let the pictures load first.
                 await Task.Delay(900);
+                while (Thumbnails.Busy > 0)
+                {
+                    await Task.Delay(100);
+                }
+
                 var run = vm.StartAsync();
                 while (vm.Totals.Finished < 27 && !run.IsCompleted)
                 {

@@ -121,6 +121,14 @@ public static class CliApp
             return SomeFailed;
         }
 
+        // One converter has to read everything that goes into the joined file.
+        if (typed.Merge && collected.Files.Select(f => f.Format).Distinct().Where(f => planner.CanJoin([f], typed.To[0], options)).ToList() is { Count: > 1 } mixed
+            && !planner.CanJoin(mixed, typed.To[0], options))
+        {
+            await error.WriteLineAsync($"{string.Join(", ", mixed.Select(f => f.Label))} files can't be joined into one PDF together. Turn them into PDFs first, then join those.");
+            return SomeFailed;
+        }
+
         // Each file gets the first of the wanted formats that it can become.
         FileFormat? TargetFor(FileFormat from) => typed.To.Count == 0 ? null
             : typed.To.FirstOrDefault(to => planner.Decide(from, to, options).Verdict != Verdict.Impossible) ?? typed.To[0];

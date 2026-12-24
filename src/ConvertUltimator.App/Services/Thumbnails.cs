@@ -24,6 +24,10 @@ public sealed class Thumbnails : IDisposable
     private readonly LinkedList<(SourceFile File, Bitmap? Image)> _recent = new();
     private readonly IAppLog _log;
     private int _working;
+    private static int s_busy;
+
+    /// <summary>Workers that are loading right now, for the screenshots.</summary>
+    internal static int Busy => Volatile.Read(ref s_busy);
     private bool _closed;
 
     public Thumbnails(IAppLog log) => _log = log;
@@ -52,6 +56,7 @@ public sealed class Thumbnails : IDisposable
                 if (_working < Workers)
                 {
                     _working++;
+                    Interlocked.Increment(ref s_busy);
                     _ = Task.Run(Work, CancellationToken.None);
                 }
             }
@@ -81,6 +86,7 @@ public sealed class Thumbnails : IDisposable
                     if (!_waiting.TryPop(out next))
                     {
                         _working--;
+                        Interlocked.Decrement(ref s_busy);
                         return;
                     }
                 }

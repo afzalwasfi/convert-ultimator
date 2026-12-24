@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     private Dictionary<SourceFile, FileRow> _byFile = new(ReferenceEqualityComparer.Instance);
     private List<(double Work, FileRow[] Rows)> _chains = [];
     private AppSettings _settings;
+    private readonly SemaphoreSlim _scanTurn = new(1, 1);
     private CancellationTokenSource? _scan;
     private CancellationTokenSource? _stop;
     private long _startedAt;
@@ -140,7 +141,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsScanning))]
-    public partial string? ScanText { get; private set; }
+    public partial string? ScanText { get; internal set; }
 
     public bool IsScanning => ScanText is not null;
 
@@ -208,16 +209,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         // A second drop while the first is still being read waits its turn.
-        var before = _scan;
+        await _scanTurn.WaitAsync();
         using var stop = _scan = new CancellationTokenSource();
-        if (before is not null)
-        {
-            while (IsScanning)
-            {
-                await Task.Delay(20);
-            }
-        }
-
         ScanText = paths.Count == 1 && Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0])) is { Length: > 0 } name ? $"Looking through {name}" : "Looking through your files";
         Note = null;
         try
@@ -244,7 +237,8 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             ScanText = null;
-            _scan = _scan == stop ? null : _scan;
+            _scan = null;
+            _scanTurn.Release();
             UpdateTexts();
         }
     }
@@ -561,12 +555,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsEditable))]
+    private bool CanRetry => IsEditable && !IsScanning;
+
+    [RelayCommand(CanExecute = nameof(CanRetry))]
     public async Task RetryAsync()
     {
         // Only the failed ones: anything else that waits stays as it is.
         var failed = _rows.Where(r => r.IsFailed).ToHashSet();
-        if (failed.Count == 0)
+        if (failed.Count == 0 || !CanRetry)
         {
             return;
         }
@@ -705,6 +701,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         PrimaryCommand.NotifyCanExecuteChanged();
+        RetryCommand.NotifyCanExecuteChanged();
     }
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
