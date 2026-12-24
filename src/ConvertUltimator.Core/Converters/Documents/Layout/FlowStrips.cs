@@ -27,7 +27,7 @@ internal readonly record struct Obstacle(SKRect Area, bool FullWidth);
 /// <summary>What a page number shows while a part is laid out.</summary>
 internal readonly record struct PageNumbers(int Page, int Pages, NumberKind Kind)
 {
-    public string Text(PagePiece piece) => Numbering.Text(piece.Total ? Pages : Page, piece.Kind ?? Kind);
+    public string Text(PagePiece piece) => piece.Total ? Numbering.Text(Pages, piece.Kind ?? NumberKind.Decimal) : Numbering.Text(Page, piece.Kind ?? Kind);
 }
 
 internal static class Numbering

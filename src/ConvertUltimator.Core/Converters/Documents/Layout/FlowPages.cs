@@ -77,6 +77,7 @@ internal sealed class FlowPages
             EndNotes();
         }
 
+        ColumnLines();
         _bodyUsedTotal = _strips.UsedTotal;
         return Finish();
     }
@@ -87,6 +88,7 @@ internal sealed class FlowPages
     {
         var same = !first && section.Start is SectionStart.SamePage or SectionStart.NewColumn && Math.Abs(section.PageWidth - _section.PageWidth) < 1 && Math.Abs(section.PageHeight - _section.PageHeight) < 1;
         var continues = !first && same;
+        ColumnLines();
         _section = section;
         if (continues)
         {
@@ -121,6 +123,7 @@ internal sealed class FlowPages
             throw new ConversionException("This document would become more than 20,000 pages, which is too many.");
         }
 
+        ColumnLines();
         var next = number ?? (_sheets.Count == 0 ? 1 : _sheet.Number + 1);
         var carried = _sheets.Count == 0 ? [] : _sheet.NotesLeft;
         _sheet = new Sheet(_section, next, start);
@@ -147,6 +150,21 @@ internal sealed class FlowPages
         {
             AddNotes(carried);
         }
+    }
+
+    /// <summary>Between the columns that are finished, from where they start to the lowest line.</summary>
+    private void ColumnLines()
+    {
+        if (_sheets.Count > 0 && _columns.Count > 1 && _section.ColumnLine && _sheet.Deepest > _columnTop + 1)
+        {
+            foreach (var (one, other) in _columns.Zip(_columns.Skip(1)))
+            {
+                var x = one.Left < other.Left ? (one.Left + one.Width + other.Left) / 2 : (other.Left + other.Width + one.Left) / 2;
+                _sheet.Main.Line(x, _columnTop, x, _sheet.Deepest, 0.5f, SKColors.Black);
+            }
+        }
+
+        _columns = [];
     }
 
     private void SetColumns()
@@ -744,16 +762,6 @@ internal sealed class FlowPages
 
             page.Add(sheet.Under, 0, 0);
             page.Add(sheet.Main, 0, 0);
-            if (section.ColumnLine && section.Columns.Count > 1 && !sheet.IsEmpty)
-            {
-                var x = section.Left;
-                foreach (var (wide, gap) in section.Columns.Take(section.Columns.Count - 1))
-                {
-                    x += wide + gap;
-                    page.Line(x - (gap / 2), sheet.Top, x - (gap / 2), Math.Max(sheet.Top, sheet.Deepest), 0.5f, SKColors.Black);
-                }
-            }
-
             if (sheet.Notes.Count > 0)
             {
                 var y = sheet.Bottom - sheet.NotesHeight;
