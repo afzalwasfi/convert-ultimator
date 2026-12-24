@@ -124,6 +124,68 @@ public sealed class LayoutTests : IDisposable
     }
 
     [Fact]
+    public void Page_numbers_in_tables_count_too()
+    {
+        // In a table in a table, which is laid out only once when nothing in it changes.
+        FlowTable Around(IReadOnlyList<FlowBlock> blocks) => new([200], [new([new FlowCell(blocks)])]);
+        IReadOnlyList<FlowBlock> footer = [Around([Around([new FlowParagraph([new PagePiece(Look.Default), Text("/"), new PagePiece(Look.Default, Total: true)])])])];
+        using var pdf = Write(new Section([Paragraph("one"), new FlowParagraph([Text("two")]) { NewPage = true }, new FlowParagraph([Text("three")]) { NewPage = true }]) { Header = footer, Footer = footer });
+        Assert.Equal(["1/3one1/3", "2/3two2/3", "3/3three3/3"], pdf.GetPages().Select(Letters));
+    }
+
+    [Fact]
+    public void Text_can_start_outside_the_margin()
+    {
+        var out40 = new FlowParagraph([Text("Outside")]) { Setting = Setting.Default with { Left = -40 } };
+        using var pdf = Write(new Section([out40, new FlowParagraph([new FloatPiece(50, 300) { X = 300, Wrap = Wrap.Around }, Text("beside")]) { Setting = out40.Setting }]) { Left = 72 });
+        Assert.Equal(2, pdf.GetPage(1).Letters.Count(l => l.StartBaseLine.X is > 30 and < 33.5));
+    }
+
+    [Fact]
+    public void A_blank_last_line_gets_no_page_of_its_own()
+    {
+        var line = new SetText([Text("x")], Setting.Default).Next(0, 300).Height;
+        Section Of(FlowBlock last) => new([.. Enumerable.Range(0, 5).Select(_ => Paragraph("text") with { After = 0 }), last]) { PageHeight = 144 + (line * 5.7f), Top = 72, Bottom = 72 };
+        using var blank = Write(Of(new FlowParagraph([new TabPiece(Look.Default), Text(" ")])));
+        Assert.Equal(1, blank.NumberOfPages);
+        using var seen = Write(Of(new FlowParagraph([Text("seen")])));
+        Assert.Equal(2, seen.NumberOfPages);
+    }
+
+    [Fact]
+    public void A_coloured_line_before_a_page_break_is_drawn()
+    {
+        var band = new FlowParagraph([new NewPagePiece()]) { Shade = SKColors.Red };
+        static int Dark(FlowBlock band) => FlowPages.Lay(new Flow([new Section([Paragraph("one"), band, Paragraph("two")])]), null, TestContext.Current.CancellationToken) is [var first, _] ? Red(first) : -1;
+        static int Red(DrawnPage page)
+        {
+            using var bitmap = new SKBitmap((int)page.Width, (int)page.Height);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear(SKColors.White);
+            page.Draw(canvas, new Dictionary<SKTypeface, SKTypeface>());
+            return bitmap.Pixels.Count(p => p == SKColors.Red);
+        }
+
+        Assert.True(Dark(band) > 1000);
+        Assert.Equal(0, Dark(band with { Shade = null }));
+    }
+
+    [Fact]
+    public void Pictures_side_by_side_in_a_header_dont_push_each_other()
+    {
+        var picture = new PicturePiece([], 100, 30, string.Empty);
+        Section Of(float x) => new([Paragraph("body")]) { Header = [new FlowParagraph([new FloatPiece(100, 130) { X = x, Wrap = Wrap.Above }, picture])], HeaderAt = 36, Top = 72 };
+        double Top(float x)
+        {
+            using var pdf = Write(Of(x));
+            return pdf.GetPage(1).Height - pdf.GetPage(1).Letters[0].StartBaseLine.Y;
+        }
+
+        Assert.InRange(Top(300), 72, 90);
+        Assert.True(Top(50) > 150);
+    }
+
+    [Fact]
     public void Text_goes_around_a_box()
     {
         var box = new FloatPiece(200, 80) { X = 0, Y = 0, Wrap = Wrap.Around, Fill = SKColors.Red };

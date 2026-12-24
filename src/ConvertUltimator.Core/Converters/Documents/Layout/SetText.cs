@@ -136,7 +136,7 @@ internal sealed class SetText
     /// <summary>The line that starts at <paramref name="start"/>. There is always at least one, even in an empty paragraph.</summary>
     /// <param name="from">When something stands on the left, where the line may start.</param>
     /// <param name="to">When something stands on the right, where it has to end.</param>
-    public SetLine Next(int start, float width, float from = 0, float to = float.MaxValue)
+    public SetLine Next(int start, float width, float from = float.MinValue, float to = float.MaxValue)
     {
         var first = start == 0;
         var indent = first ? _setting.First : 0;

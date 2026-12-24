@@ -24,6 +24,7 @@ internal sealed class FlowPages
     private float _y;
     private bool _fresh = true;
     private bool _afterBreak;
+    private FlowBlock? _lastBlock;
 
     private FlowPages(Flow flow, int pages, IProgress<double>? progress, CancellationToken ct)
     {
@@ -55,6 +56,7 @@ internal sealed class FlowPages
 
     private List<DrawnPage> Run()
     {
+        _lastBlock = _flow.Sections.Count == 0 ? null : _flow.Sections[^1].Blocks.LastOrDefault();
         for (var i = 0; i < _flow.Sections.Count; i++)
         {
             Begin(_flow.Sections[i], i == 0);
@@ -362,8 +364,9 @@ internal sealed class FlowPages
             if (paragraph.Pieces[i] is NewPagePiece or NewColumnPiece)
             {
                 var part = paragraph with { Pieces = [.. paragraph.Pieces.Skip(from).Take(i - from)], After = 0, List = from == 0 ? paragraph.List : null, Names = from == 0 ? paragraph.Names : [], Before = from == 0 ? paragraph.Before : 0 };
-                if (part.Pieces.Count > 0)
+                if (part.Pieces.Count > 0 || (from == 0 && !_fresh && (part.Shade is not null || part.Border is not null) && _y + (part.End.Size * 1.5f) < Bottom))
                 {
+                    // Without any text there is still a band to see.
                     Lines(part, previous, null);
                 }
 
@@ -465,7 +468,7 @@ internal sealed class FlowPages
                 }
             }
 
-            if (need > Bottom - _y + Tiny && !_fresh)
+            if (need > Bottom - _y + Tiny && !_fresh && !(ReferenceEquals(paragraph, _lastBlock) && first && line.Last && IsBlank(paragraph) && Bottom - _y > height / 2))
             {
                 NextColumn();
                 frame = first ? new ParagraphFrame(paragraph, null, next, Area.Width) : frame;
@@ -513,6 +516,13 @@ internal sealed class FlowPages
         _y += after;
         _sheet.Deepest = Math.Max(_sheet.Deepest, Math.Min(_y, _sheet.Bottom));
     }
+
+    /// <summary>Nothing to see: at the very end it doesn't get a page of its own when only a part of its line is missing.</summary>
+    private static bool IsBlank(FlowParagraph paragraph) =>
+        paragraph.Border is null && paragraph.Shade is null && paragraph.List is null && paragraph.Setting.Tabs.All(t => t.Leader is null)
+        && paragraph.Pieces.All(p => p is TextPiece text ? string.IsNullOrWhiteSpace(text.Text) && Plain(text.Look) : p is TabPiece tab && Plain(tab.Look));
+
+    private static bool Plain(Look look) => !look.Underline && !look.Strike && look.Back is null;
 
     private void Float(FloatPiece piece)
     {
@@ -730,9 +740,27 @@ internal sealed class FlowPages
         Body([.. _endNotes.SelectMany(n => n.Blocks)]);
     }
 
-    private IReadOnlyList<FlowBlock> Header(Sheet sheet) => sheet.Blank ? [] : Choose(sheet, sheet.Section.Header, sheet.Section.FirstHeader, sheet.Section.EvenHeader);
+    private IReadOnlyList<FlowBlock> Header(Sheet sheet) => sheet.Blank ? [] : Beside(Choose(sheet, sheet.Section.Header, sheet.Section.FirstHeader, sheet.Section.EvenHeader));
 
-    private IReadOnlyList<FlowBlock> Footer(Sheet sheet) => sheet.Blank ? [] : Choose(sheet, sheet.Section.Footer, sheet.Section.FirstFooter, sheet.Section.EvenFooter);
+    private IReadOnlyList<FlowBlock> Footer(Sheet sheet) => sheet.Blank ? [] : Beside(Choose(sheet, sheet.Section.Footer, sheet.Section.FirstFooter, sheet.Section.EvenFooter));
+
+    /// <summary>Two pictures side by side in a header, one in the line and one floating: the line doesn't go under the other one, and the text of the page starts where the line ends.</summary>
+    private static IReadOnlyList<FlowBlock> Beside(IReadOnlyList<FlowBlock> blocks)
+    {
+        return !blocks.Any(IsRow) ? blocks : [.. blocks.Select(b => IsRow(b) && b is FlowParagraph p ? p with { Pieces = [.. p.Pieces.Select(x => x is FloatPiece { Wrap: Wrap.Above } f ? f with { Wrap = Wrap.None } : x)] } : b)];
+
+        static bool IsRow(FlowBlock block)
+        {
+            if (block is not FlowParagraph paragraph || !paragraph.Pieces.Any(p => p is PicturePiece) || paragraph.Pieces.Any(p => p is not (PicturePiece or FloatPiece { InLine: false })))
+            {
+                return false;
+            }
+
+            var end = paragraph.Setting.Left + paragraph.Setting.First + paragraph.Pieces.OfType<PicturePiece>().Sum(p => p.Width);
+            var floats = paragraph.Pieces.OfType<FloatPiece>().ToList();
+            return !paragraph.Setting.RightToLeft && paragraph.Setting.Side is not (Side.Center or Side.Right) && floats.Count > 0 && floats.All(f => f.Wrap == Wrap.Above && f.Across is null && f.AcrossFrom != Reference.Page && f.X >= end);
+        }
+    }
 
     private IReadOnlyList<FlowBlock> Choose(Sheet sheet, IReadOnlyList<FlowBlock>? usual, IReadOnlyList<FlowBlock>? first, IReadOnlyList<FlowBlock>? even) =>
         (sheet.Start && sheet.Section.FirstIsDifferent ? first : _flow.EvenAndOdd && sheet.Number % 2 == 0 ? even : usual) ?? [];

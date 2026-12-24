@@ -74,7 +74,8 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
     private const float LeastBeside = 40;
 
     private readonly Dictionary<byte[], Drawing?> _drawings = [];
-    private readonly Dictionary<(object Table, int Width), TablePlan> _plans = [];
+    private readonly Dictionary<(object Table, int Width), (TablePlan Plan, PageNumbers? For)> _plans = [];
+    private int _numbersShown;
 
     public PageNumbers Numbers { get; set; } = numbers;
 
@@ -127,11 +128,17 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
     public TablePlan Plan(FlowTable table, float width, int depth)
     {
         var key = ((object)table, (int)(width * 20));
-        if (!_plans.TryGetValue(key, out var plan))
+        if (_plans.TryGetValue(key, out var known) && (known.For is null || known.For == Numbers))
         {
-            _plans[key] = plan = new TablePlan(this, table, width, depth);
+            // The table around this one shows the number too.
+            _numbersShown += known.For is null ? 0 : 1;
+            return known.Plan;
         }
 
+        // A table with page numbers in it looks different on every page.
+        var before = _numbersShown;
+        var plan = new TablePlan(this, table, width, depth);
+        _plans[key] = (plan, _numbersShown > before ? Numbers : null);
         return plan;
     }
 
@@ -281,7 +288,8 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
 
             if (to - from >= Math.Min(LeastBeside, width / 2))
             {
-                return (text.Next(at, width, from, to), top - y);
+                // Without anything on a side, a line may begin or end outside the margin.
+                return (text.Next(at, width, from > 0 ? from : float.MinValue, to < width ? to : float.MaxValue), top - y);
             }
 
             top = bottom;
@@ -310,6 +318,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             {
                 case PagePiece number:
                     UsedTotal |= number.Total;
+                    _numbersShown++;
                     pieces.Add(new TextPiece(Numbers.Text(number), number.Look));
                     break;
                 case NotePiece note:
