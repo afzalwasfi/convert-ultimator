@@ -38,7 +38,7 @@ internal sealed partial class OdtFlowReader
 
         if (element.Attr("anchor-type") == "as-char")
         {
-            return [piece is { Picture: { } picture, Line: null, Fill: null } && piece.Padding == default ? picture with { Turn = piece.Turn } : piece with { InLine = true }];
+            return [piece is { Picture: { } picture, Shape: null, Line: null, Fill: null } && piece.Padding == default ? picture with { Turn = piece.Turn } : piece with { InLine = true }];
         }
 
         return [Placed(piece, element, _styles.Find("graphic", element.Attr("style-name")).Own)];
@@ -592,11 +592,17 @@ internal sealed partial class OdtFlowReader
 
     private FloatPiece? Chart(XElement inner, FloatPiece piece)
     {
-        if (ObjectOf(inner)?.Descendants().FirstOrDefault(e => e.Name.LocalName == "chart" && e.Attr("class") is not null) is not { } chart)
+        if (ObjectOf(inner) is not { } document || document.Descendants().FirstOrDefault(e => e.Name.LocalName == "chart" && e.Attr("class") is not null) is not { } chart)
         {
             return null;
         }
 
+        if (OdfChart.Read(document) is { } drawn)
+        {
+            return piece with { Shape = drawn.Draw, Picture = new PicturePiece([], piece.Width, piece.Height, OdfChart.Words(drawn)) };
+        }
+
+        // A kind that nothing here draws: its words and numbers.
         var look = new Look { Font = "Arial", Size = 9, Color = new SKColor(0x40, 0x40, 0x40) };
         var blocks = new List<FlowBlock>();
         if (chart.Child("title") is { } title)
