@@ -66,7 +66,12 @@ internal static class OldParagraphs
             if (maker.Take() is [TextPiece sign, ..])
             {
                 (text, look) = (sign.Text, sign.Look);
-                if (look.Font == "Times New Roman" && !SymbolLetters.IsSigns(end.Font))
+                if (text is "•" or "·")
+                {
+                    // The bullet of the sign fonts is a large one; so is Calibri's.
+                    (text, look) = ("•", look with { Font = "Calibri" });
+                }
+                else if (look.Font == "Times New Roman" && !SymbolLetters.IsSigns(end.Font))
                 {
                     look = look with { Font = maker.Look(end).Font };
                 }

@@ -75,6 +75,12 @@ internal sealed class DocReader
     {
         try
         {
+            if (RtfReader.IsOne(path))
+            {
+                // Many programs save rich text under the name of a Word file, and Word opens it without a word.
+                return RtfReader.Read(path, ct);
+            }
+
             return new DocReader(DocFile.Open(path), ct).Read();
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidOperationException or OverflowException or FormatException or InvalidCastException or InvalidDataException or KeyNotFoundException)
@@ -94,6 +100,7 @@ internal sealed class DocReader
             Author = author,
             EvenAndOdd = (_file.Part(DocPart.Options).U8(0) & 1) != 0,
             DefaultTab = _tab,
+            LargerGap = _larger,
             Language = Language(_file.Main.U16(6)),
         };
     }
@@ -329,7 +336,7 @@ internal sealed class DocReader
     /// <summary>Goes through one stretch of text, letter by letter.</summary>
     private sealed class Teller(DocReader reader, int start, int end, DocStory story, string? noteMark)
     {
-        private readonly BlockBuilder _blocks = new(reader._larger);
+        private readonly BlockBuilder _blocks = new();
         private readonly TextMaker _text = new();
         private readonly List<Field> _fields = [];
         private readonly DocFile _file = reader._file;
