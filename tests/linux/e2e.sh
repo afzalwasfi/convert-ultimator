@@ -49,13 +49,16 @@ echo "== documents"
 run convert "$in/note.md" --to docx --out "$work/out"
 run convert "$work/out/note.docx" --to pdf --out "$work/out"
 run convert "$work/out/note.pdf" --to txt --out "$work/out"
-grep -q "First paragraph with bold text" "$work/out/note.txt" && echo "ok: text survives md, docx, pdf, txt"
+grep -q "First paragraph with bold text" "$work/out/note.txt"
+echo "ok: text survives md, docx, pdf, txt"
 run convert "$work/out/note.pdf" --to docx --out "$work/again"
-test -s "$work/again/note.docx" && echo "ok: pdf to docx"
+test -s "$work/again/note.docx"
+echo "ok: pdf to docx"
 run convert "$work/out/note.pdf" --to pptx --out "$work/slides"
 run convert "$work/slides/note.pptx" --to pdf --out "$work/slides"
 run convert "$work/slides/note.pdf" --to txt --out "$work/slides"
-grep -q "First paragraph with bold text" "$work/slides/note.txt" && echo "ok: pdf to pptx"
+grep -q "First paragraph with bold text" "$work/slides/note.txt"
+echo "ok: pdf to pptx"
 
 echo "== office files, by the app alone"
 if command -v soffice libreoffice; then echo "FAILED: LibreOffice is installed, so this proves nothing"; exit 1; fi
@@ -70,6 +73,7 @@ done
 
 echo "== smaller"
 run compress "$in/photo.jpg" --out "$work/small"
-[ "$(stat -c %s "$work/small/photo.jpg")" -lt "$(stat -c %s "$in/photo.jpg")" ] && echo "ok: smaller"
+[ "$(stat -c %s "$work/small/photo.jpg")" -lt "$(stat -c %s "$in/photo.jpg")" ]
+echo "ok: smaller"
 
 check "$(find "$in" -type f -exec sha256sum {} + | sort)" "$before" "originals untouched"
