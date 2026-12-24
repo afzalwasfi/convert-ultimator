@@ -33,7 +33,7 @@ internal static partial class DocumentReader
         FindBody(content);
         FindFootnotes(content);
         JoinPages(content);
-        ResolveHyphens(content);
+        ResolveHyphens([.. Paragraphs(content), .. content.Tables.SelectMany(t => t.Rows).SelectMany(r => r.Cells).SelectMany(c => c.Content)]);
         FindHeadings(content);
         FindLists(content);
         SetSpacing(content);
@@ -528,9 +528,8 @@ internal static partial class DocumentReader
     private static partial Regex Words();
 
     /// <summary>"informa-tion" loses its hyphen, "well-known" keeps it. The words of the document itself decide.</summary>
-    private static void ResolveHyphens(PdfContent content)
+    public static void ResolveHyphens(List<Paragraph> all)
     {
-        var all = Paragraphs(content).Concat(content.Tables.SelectMany(t => t.Rows).SelectMany(r => r.Cells).SelectMany(c => c.Content)).ToList();
         var cut = all.FindAll(p => p.Runs.Exists(r => r.Text.Contains(Paragraph.LineHyphen, StringComparison.Ordinal)));
         if (cut.Count > 0)
         {

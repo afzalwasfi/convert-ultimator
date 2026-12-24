@@ -19,7 +19,7 @@ namespace ConvertUltimator.Tests;
 /// <summary>Everything a PDF can become, and PDFs made smaller or joined.</summary>
 public sealed class PdfTests : IDisposable
 {
-    private static readonly string[] Formats = ["docx", "txt", "html", "md", "rtf", "xlsx", "csv", "png", "jpg", "webp", "tiff"];
+    private static readonly string[] Formats = ["docx", "pptx", "txt", "html", "md", "rtf", "xlsx", "csv", "png", "jpg", "webp", "tiff"];
     private static readonly string[][] Prices = [["Fruit", "Count", "Price"], ["Apples, red", "12", "3.50"], ["Pears", "7", "2.25"], ["Plums", "0140", "11.00"]];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("cu-pdf-").FullName;
@@ -91,6 +91,16 @@ public sealed class PdfTests : IDisposable
         {
             using var word = WordprocessingDocument.Open(path, false);
             Assert.Contains("Café prices for <every> day.", word.MainDocumentPart!.Document!.InnerText, StringComparison.Ordinal);
+            return;
+        }
+
+        if (to == "pptx")
+        {
+            using var show = PresentationDocument.Open(path, false);
+            Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(show, Ct).Select(e => e.Description));
+            var slides = show.PresentationPart!.SlideParts.Select(s => s.Slide!.InnerText).ToList();
+            Assert.Equal(2, slides.Count);
+            Assert.Contains(slides, t => t.Contains("Café prices for <every> day.", StringComparison.Ordinal) && t.Contains("Apples, red", StringComparison.Ordinal));
             return;
         }
 
@@ -430,6 +440,7 @@ public sealed class PdfTests : IDisposable
     [InlineData("docx")]
     [InlineData("png")]
     [InlineData("pdf")]
+    [InlineData("pptx")]
     public async Task Password_is_asked_for_in_plain_words(string to)
     {
         var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(to, new ConvertOptions(Compress: true), Locked("secret")));
@@ -452,6 +463,8 @@ public sealed class PdfTests : IDisposable
     [InlineData("docx", "")]
     [InlineData("png", "")]
     [InlineData("pdf", "")]
+    [InlineData("pptx", "not a pdf at all")]
+    [InlineData("pptx", "")]
     public async Task Broken_file_gets_a_clear_sentence(string to, string content)
     {
         var path = Path.Combine(_folder, "broken.pdf");
@@ -468,7 +481,7 @@ public sealed class PdfTests : IDisposable
         {
             var path = Path.Combine(_folder, "cut.pdf");
             await File.WriteAllBytesAsync(path, whole[..(whole.Length * part / 10)], Ct);
-            foreach (var to in new[] { "docx", "png", "pdf" })
+            foreach (var to in new[] { "docx", "pptx", "png", "pdf" })
             {
                 try
                 {
@@ -485,7 +498,7 @@ public sealed class PdfTests : IDisposable
     public async Task Too_many_pages_are_refused()
     {
         var path = PdfFixture.Raw(_folder, "many.pdf", "<< /Type /Catalog /Pages 2 0 R >>", $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Repeat("3 0 R ", PdfSource.MaxPages + 1))}] /Count {PdfSource.MaxPages + 1} >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] >>");
-        foreach (var to in new[] { "docx", "pdf" })
+        foreach (var to in new[] { "docx", "pptx", "pdf" })
         {
             Assert.Contains("more than 5000 pages", (await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(to, new ConvertOptions(Compress: true), path))).Message, StringComparison.Ordinal);
         }
@@ -493,6 +506,7 @@ public sealed class PdfTests : IDisposable
 
     [Theory]
     [InlineData("docx")]
+    [InlineData("pptx")]
     [InlineData("png")]
     [InlineData("pdf")]
     public async Task Stopping_is_quick(string to)

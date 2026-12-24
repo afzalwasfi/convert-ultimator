@@ -14,6 +14,8 @@ internal static partial class ListMarkers
     [GeneratedRegex(@"^(\(?)(\d{1,3}|[a-zA-Z]|[ivx]{2,5}|[IVX]{2,5})([.)])$")]
     private static partial Regex Number();
 
+    public static bool IsBullet(char c) => Bullets.Contains(c);
+
     /// <param name="line">In reading order.</param>
     /// <param name="length">How many glyphs the marker takes, with the space after it.</param>
     public static ListMarker? Find(IReadOnlyList<Glyph> line, double size, bool rtl, out int length)

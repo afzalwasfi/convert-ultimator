@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-24)
+
+- PDF to PowerPoint: every page becomes a slide with text boxes you can edit and pictures you can move.
+
 ## 1.0.0 (2026-12-24)
 
 First release.

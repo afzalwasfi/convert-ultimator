@@ -9,7 +9,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
 
     <!-- Single source of truth for the version. Bump here, then tag vX.Y.Z to release. -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Convert Ultimator</Product>
     <Authors>afzalwasfi</Authors>
     <Company>afzalwasfi</Company>

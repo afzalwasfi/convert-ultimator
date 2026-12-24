@@ -1,4 +1,5 @@
 using ConvertUltimator.Core.Converters.Documents.Pdf;
+using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
 using ConvertUltimator.Core.Formats;
 
 namespace ConvertUltimator.Core.Converters.Documents;
@@ -28,7 +29,7 @@ public sealed class PdfConverter(IAppLog log) : IConverter
         {
             // Without one of these there would be nothing to do.
             "pdf" => options.Compress || options.MergeIntoOne || options.RemoveMetadata || options.TargetBytes is not null ? 100 : 0,
-            "docx" or "txt" or "html" or "md" or "rtf" or "xlsx" or "csv" or "png" or "jpg" or "webp" or "tiff" => 100,
+            "docx" or "txt" or "html" or "md" or "rtf" or "pptx" or "xlsx" or "csv" or "png" or "jpg" or "webp" or "tiff" => 100,
             _ => 0,
         };
     }
@@ -43,6 +44,7 @@ public sealed class PdfConverter(IAppLog log) : IConverter
             {
                 "pdf" => await PdfShrinker.ConvertAsync(request, progress, limit.Token).ConfigureAwait(false),
                 "png" or "jpg" or "webp" or "tiff" => await PdfPictures.SaveAsync(request, progress, limit.Token).ConfigureAwait(false),
+                "pptx" => await SlidesAsync(request, progress, limit.Token).ConfigureAwait(false),
                 _ => await WriteAsync(request, progress, limit.Token).ConfigureAwait(false),
             };
         }
@@ -97,6 +99,17 @@ public sealed class PdfConverter(IAppLog log) : IConverter
         }, ct).ConfigureAwait(false);
         progress.Report(1);
         return new ConversionOutput([request.Output], NoteFor(content, pictures));
+    }
+
+    private async Task<ConversionOutput> SlidesAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
+    {
+        var source = await PdfSource.OpenAsync(request.Input, ct).ConfigureAwait(false);
+        var pages = await source.ReadAsync(false, log, new Part(progress, 0, 0.4), ct).ConfigureAwait(false);
+        var note = pages.Any(p => p.Scanned || p.Recognised) ? "Scanned pages stay pictures, because they have no text to read." : null;
+        var deck = await SlideMaker.MakeAsync(source, pages, !request.Options.RemoveMetadata, log, new Part(progress, 0.4, 0.9), ct).ConfigureAwait(false);
+        await Task.Run(() => PptxWriter.Write(deck, request.Output, ct), ct).ConfigureAwait(false);
+        progress.Report(1);
+        return new ConversionOutput([request.Output], note);
     }
 
     private static ConversionOutput Sheets(ConversionRequest request, PdfContent content, CancellationToken ct)

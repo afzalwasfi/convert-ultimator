@@ -51,11 +51,15 @@ Many converters put every line of a PDF in its own text box. Convert Ultimator r
 
 Scanned pages have no text in them, so they stay pictures. Reading scans (OCR) isn't built in.
 
+### PDF to PowerPoint
+
+Every page becomes a slide that looks like it. Text goes into text boxes you can edit, and pictures can be moved. Lines, charts and other drawings become the slide's background, and tables are text boxes over their drawn lines.
+
 ## Formats
 
 | Kind | From | To |
 | --- | --- | --- |
-| PDF | PDF | DOCX, RTF, TXT, HTML, MD, JPG, PNG, WebP, TIFF; its tables to XLSX and CSV |
+| PDF | PDF | DOCX, PPTX, RTF, TXT, HTML, MD, JPG, PNG, WebP, TIFF; its tables to XLSX and CSV |
 | Text documents | DOCX, DOC, ODT, RTF, TXT, HTML, MD, EPUB | DOCX, ODT, RTF, TXT, HTML, MD, EPUB, PDF, JPG, PNG, WebP, TIFF |
 | Spreadsheets | XLSX, XLS, ODS, CSV, TSV | each other, PDF, HTML, MD |
 | Presentations | PPTX, PPT, ODP | PPTX, ODP, PDF, JPG, PNG, WebP, TIFF |

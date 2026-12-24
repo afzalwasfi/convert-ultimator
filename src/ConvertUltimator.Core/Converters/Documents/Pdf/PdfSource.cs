@@ -107,6 +107,9 @@ internal sealed class PdfSource
 
     private Dictionary<int, List<AcroFieldBase>> Fields { get; init; } = [];
 
+    /// <summary>Whether a page has parts of a form to fill in.</summary>
+    public bool HasFields(int page) => Fields.ContainsKey(page);
+
     public static async Task<PdfSource> OpenAsync(string path, CancellationToken ct)
     {
         var bytes = await Task.Run(() => ReadFile(path), ct).ConfigureAwait(false);
