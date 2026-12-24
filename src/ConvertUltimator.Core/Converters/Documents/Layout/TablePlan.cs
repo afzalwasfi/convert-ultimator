@@ -185,10 +185,21 @@ internal sealed class TablePlan
         }
 
         // Lines last, so that no colour covers them.
+        var drawn = new HashSet<(int, int, int, int)>();
         foreach (var (spot, area) in areas)
         {
-            ParagraphFrame.Box(page, area, spot.Cell.Border);
+            // Neighbours share a line. Drawn twice it would look heavier than the others.
+            var border = spot.Cell.Border;
+            ParagraphFrame.Box(page, area, new Edges(
+                Once(border.Top, area.Left, area.Top, area.Right, area.Top),
+                Once(border.Right, area.Right, area.Top, area.Right, area.Bottom),
+                Once(border.Bottom, area.Left, area.Bottom, area.Right, area.Bottom),
+                Once(border.Left, area.Left, area.Top, area.Left, area.Bottom)));
         }
+
+        Edge Once(Edge edge, float x1, float y1, float x2, float y2) => edge.Width > 0 && drawn.Add((Near(x1), Near(y1), Near(x2), Near(y2))) ? edge : Edge.None;
+
+        static int Near(float at) => (int)MathF.Round(at * 8);
     }
 
     private void Pour(DrawnPage page, Spot spot, SKRect area, Dictionary<object, int> poured)

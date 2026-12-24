@@ -409,7 +409,13 @@ internal sealed partial class DocxFlowReader
 
                         break;
                     case "br":
-                        _pieces.Add(part.Attr("type") switch { "page" => new NewPagePiece(), "column" => new NewColumnPiece(), _ => new LinePiece(reader.LookOf(look, Letters.Latin, null)) });
+                        var type = part.Attr("type");
+                        _pieces.Add(type switch { "page" => new NewPagePiece(), "column" => new NewColumnPiece(), _ => new LinePiece(reader.LookOf(look, Letters.Latin, null)) });
+                        if (depth == 0 && type is "page" or "column")
+                        {
+                            reader.NextColumn(type == "page");
+                        }
+
                         break;
                     case "cr":
                         _pieces.Add(new LinePiece(reader.LookOf(look, Letters.Latin, null)));
