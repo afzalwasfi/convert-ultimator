@@ -54,6 +54,13 @@ internal sealed partial class OdtFlowReader
             pieces = Dropped(drop, pieces, style, setting);
         }
 
+        // The line and its distance are inside the margin here; a paragraph in a Flow has them outside.
+        var border = style.Paragraph.Edges();
+        if (border is not null)
+        {
+            setting = setting with { Left = setting.Left + border.Left.Width + border.Left.Space, Right = setting.Right + border.Right.Width + border.Right.Space };
+        }
+
         var paragraph = new FlowParagraph(pieces)
         {
             Setting = setting,
@@ -68,7 +75,7 @@ internal sealed partial class OdtFlowReader
             KeepTogether = style.Paragraph.Is("keep-together"),
             NoLonelyLines = WordXml.Whole(style.Paragraph["orphans"]) > 1 || WordXml.Whole(style.Paragraph["widows"]) > 1,
             NewPage = newPage,
-            Border = style.Paragraph.Edges(),
+            Border = border,
             Shade = shade,
             Names = line.Names,
         };
@@ -291,6 +298,7 @@ internal sealed partial class OdtFlowReader
     {
         if (depth > MostDepth * 4)
         {
+            line.Pieces.Add(new TextPiece(Plain(parent.Value), LookOf(look, Letters.Latin, link)));
             return;
         }
 
@@ -549,7 +557,9 @@ internal sealed partial class OdtFlowReader
         _behind = null;
         _inNote = true;
         var sink = new Sink(main: false);
-        Walk(body, sink, null, depth + 1);
+        _inside++;
+        Walk(body, sink, null, 0);
+        _inside--;
         (_room, _behind, _inNote) = (room, behind, false);
 
         // The number stands in front of the note's own text.

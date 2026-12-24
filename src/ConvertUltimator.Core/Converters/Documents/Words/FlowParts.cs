@@ -36,6 +36,9 @@ internal static class FlowParts
 
     private static IEnumerable<IReadOnlyList<FlowBlock>> Stories(Section s) => new[] { s.Header, s.FirstHeader, s.EvenHeader, s.Footer, s.FirstFooter, s.EvenFooter }.OfType<IReadOnlyList<FlowBlock>>();
 
+    /// <summary>How many cells and boxes can stand in one another before only their words are kept. The layout stops soon after.</summary>
+    public const int MostInside = 10;
+
     public static IEnumerable<FlowParagraph> Paragraphs(IReadOnlyList<FlowBlock> blocks, int depth)
     {
         if (depth > MostDepth)

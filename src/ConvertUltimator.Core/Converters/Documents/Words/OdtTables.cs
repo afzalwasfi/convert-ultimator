@@ -12,11 +12,6 @@ internal sealed partial class OdtFlowReader
 
     private void Table(XElement table, Sink sink, int depth)
     {
-        if (depth + 1 > MostDepth)
-        {
-            return;
-        }
-
         var style = _styles.Find("table", table.Attr("style-name"));
         var look = style.Own;
         if (look["display"] == "false" || table.Attr("display") == "false")
@@ -220,7 +215,9 @@ internal sealed partial class OdtFlowReader
         _room = Math.Max(5, width - padding.Left - padding.Right);
         _behind = fill ?? behind;
         var sink = new Sink(main: false);
-        Walk(cell, sink, null, depth + 1);
+        _inside++;
+        Walk(cell, sink, null, 0);
+        _inside--;
         (_room, _behind) = (room, behind);
         var turn = look["writing-mode"] is "tb-rl" ? 90 : look["writing-mode"] is "bt-lr" ? 270 : (360 - WordXml.Whole(look["rotation-angle"])) % 360;
         return new FlowCell(sink.Blocks)

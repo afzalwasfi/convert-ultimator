@@ -311,6 +311,7 @@ internal sealed partial class OdtFlowReader
         var (before, behind) = (_room, _behind);
         (_room, _behind) = (Math.Max(5, room), fill ?? behind);
         var sink = new Sink(main: false);
+        _inside++;
         if (shape is not null)
         {
             foreach (var paragraph in element.Elements().Where(e => e.Name.LocalName == "p" && e.Attr("style-name") is null && usual is not null).ToList())
@@ -320,14 +321,15 @@ internal sealed partial class OdtFlowReader
 
             foreach (var part in element.Elements().Where(e => e.Name.LocalName is "p" or "list").ToList())
             {
-                Walk(new XElement("holder", part), sink, null, (depth / 4) + 1);
+                Walk(new XElement("holder", part), sink, null, 0);
             }
         }
         else
         {
-            Walk(element, sink, null, (depth / 4) + 1);
+            Walk(element, sink, null, 0);
         }
 
+        _inside--;
         (_room, _behind) = (before, behind);
         return sink.Blocks;
     }
