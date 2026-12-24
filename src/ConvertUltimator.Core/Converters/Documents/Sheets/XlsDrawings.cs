@@ -108,7 +108,7 @@ internal static class XlsDrawings
 
             if (shape.Type == 75 || own.Get(0x104, 0) > 0)
             {
-                return pictures.Get(own.Get(0x104, 0)) is { } bytes && Drawing.Load(ArtLook.Toned(bytes, own)) is { } image ? new PictureItem(anchor, image, bytes, ArtLook.Crop(own)) { Turn = shape.Turn } : null;
+                return pictures.Get(own.Get(0x104, 0)) is { } bytes && Drawing.Load(ArtLook.Toned(bytes, own, new SKSize(400, 300))) is { } image ? new PictureItem(anchor, image, bytes, ArtLook.Crop(own)) { Turn = shape.Turn } : null;
             }
 
             var line = ArtForms.IsLine(shape.Type);
