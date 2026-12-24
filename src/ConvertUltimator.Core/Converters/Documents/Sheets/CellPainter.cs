@@ -58,7 +58,7 @@ internal sealed class CellPainter(Workbook book, WorkSheet sheet, SheetSizes siz
             var left = Left(block, place.Left, place.Right);
             var top = (float)(y + (place.Top - sizes.Top(area.Row)));
             var where = SKRect.Create(left, top, place.Width, place.Height);
-            if (where is { Width: > 0, Height: > 0 } && where.IntersectsWith(new SKRect(x, y, x + wide, y + tall)))
+            if (SheetSizes.Reach(where) is { } reach && reach.IntersectsWith(new SKRect(x, y, x + wide, y + tall)))
             {
                 page.Clip(new SKRect(x - 1, y - 1, x + wide + 1, y + tall + 1));
                 item.DrawTurned(page, where);
