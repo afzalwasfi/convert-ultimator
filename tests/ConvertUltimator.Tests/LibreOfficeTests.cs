@@ -6,7 +6,6 @@ using System.Text;
 using ConvertUltimator.Core;
 using ConvertUltimator.Core.Converters.Documents;
 using ConvertUltimator.Core.Converters.Documents.Office;
-using ConvertUltimator.Core.Engine;
 using ConvertUltimator.Core.Formats;
 using ConvertUltimator.Core.Infrastructure;
 using DocumentFormat.OpenXml;
@@ -553,37 +552,6 @@ var shot = (await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), o
         await using var converter = new LibreOfficeConverter(new ProcessRunner(), NullAppLog.Instance, () => null);
         Assert.Equal("LibreOffice", converter.NeedsSetup!.Name);
         Assert.Equal(OperatingSystem.IsWindows(), converter.NeedsSetup.InstallAsync is not null);
-    }
-
-    /// <summary>Not a check but a measurement; the engine is used as the app does. Set CU_TEST_SPEED to run it.</summary>
-    [Theory]
-    [InlineData(1)]
-    [InlineData(20)]
-    [InlineData(60)]
-    [InlineData(200)]
-    public async Task Speed(int files)
-    {
-        Need();
-        Assert.SkipWhen(Environment.GetEnvironmentVariable("CU_TEST_SPEED") is null, "Set CU_TEST_SPEED to measure.");
-        var folder = Directory.CreateDirectory(Path.Combine(runs.Folder, $"speed{files}")).FullName;
-        await Task.WhenAll(OfficeRuns.Pairs.Select(p => runs[p.From, p.To]));
-        var text = OfficeSamples.Write(folder, "a.txt", string.Join("\n\n", Enumerable.Range(0, 60).Select(i => $"Paragraph {i}, some words to lay out on the page.")));
-        var docx = (await OfficeSamples.Convert(new TextConverter(NullAppLog.Instance), text, "docx", folder)).Outputs[0];
-        var sources = Enumerable.Range(0, files).Select(i =>
-        {
-            var path = Path.Combine(folder, $"{i}.docx");
-            File.Copy(docx, path);
-            return new SourceFile(path, FileFormats.Get("docx"), new FileInfo(path).Length);
-        }).ToList();
-        foreach (var round in new[] { 1, 2 })
-        {
-            var done = 0;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            await new ConversionEngine([runs.Main], NullAppLog.Instance, Path.Combine(folder, "temp")).RunAsync(sources, FileFormats.Get("pdf"), new ConvertOptions(), new OutputPlace(Path.Combine(folder, "out" + round)), r => Interlocked.Add(ref done, r.Stage == JobStage.Done ? 1 : 0), Ct);
-            Assert.Equal(files, done);
-            TestContext.Current.SendDiagnosticMessage($"{files} files: {watch.Elapsed.TotalSeconds:0.0} s, {watch.Elapsed.TotalSeconds / files:0.00} s each");
-            await File.AppendAllTextAsync(Path.Combine(runs.Data, "speed.txt"), $"{files} files: {watch.Elapsed.TotalSeconds:0.0} s, {watch.Elapsed.TotalSeconds / files:0.00} s each\n", Ct);
-        }
     }
 
     /// <summary>The old Office container with one stream in it.</summary>
