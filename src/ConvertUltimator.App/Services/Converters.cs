@@ -1,5 +1,6 @@
 using ConvertUltimator.App.Services.Demo;
 using ConvertUltimator.Core;
+using ConvertUltimator.Core.Converters.Documents;
 using ConvertUltimator.Core.Converters.Images;
 
 namespace ConvertUltimator.App.Services;
@@ -13,6 +14,7 @@ public static class Converters
         return demo ? DemoConverter.CreateSet() :
         [
             new ImageConverter(log),
+            new PdfConverter(log),
         ];
     }
 }
