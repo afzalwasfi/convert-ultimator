@@ -164,6 +164,7 @@ internal sealed class OdfTexts(OdfStyles styles, OdfFacts facts)
             First = Math.Max(from, -Math.Max(0, left)),
             Rule = rule,
             Line = line,
+            LetterHeight = Get("style:font-independent-line-spacing") == "true" ? 1.2f : null,
             DefaultTab = (Odf.Length(Get("style:tab-stop-distance")) ?? Odf.Length(Get("loext:tab-stop-distance"))) is { } tab and > 1 ? tab : 35.4f,
             Tabs = [.. all.Parts("paragraph-properties").Select(e => e.One("style:tab-stops")).FirstOrDefault(e => e is not null).All("style:tab-stop").Take(64)
                 .Select(t => new TabStop(Math.Max(0, left) + (Odf.Length(t.Get("style:position")) ?? 0), t.Get("style:type") switch { "center" => TabKind.Center, "right" => TabKind.Right, "char" => TabKind.Decimal, _ => TabKind.Left }))

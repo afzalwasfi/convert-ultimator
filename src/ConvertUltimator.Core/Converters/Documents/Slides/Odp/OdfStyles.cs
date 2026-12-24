@@ -46,6 +46,9 @@ internal sealed class OdfStyles
     /// <param name="kind">Such as "gradient", for things that are found by their name only.</param>
     public XElement? Named(string kind, string? name) => name is not null && _common.TryGetValue((kind, name), out var found) ? found : null;
 
+    /// <summary>One of the styles of the slides that is found by its name only.</summary>
+    public XElement? Own(string kind, string? name) => Find(kind, name, false);
+
     public XElement? Page(string? layout) => Find("page-layout", layout, true) ?? Find("page-layout", layout, false);
 
     public XElement? List(string? name, bool master) => Find("list-style", name, master);

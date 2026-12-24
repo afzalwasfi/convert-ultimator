@@ -256,7 +256,9 @@ internal sealed class OdpSlideReader
             case "custom-shape":
                 var place = Placed(element);
                 var (outline, flipX, flipY) = OdfForms.Custom(element.One("draw:enhanced-geometry"), place.Area.Size, HasText(element));
-                return Shape(element, master, place.Area, outline, true, element) with { Turn = place.Turn, FlipX = flipX ^ place.FlipX, FlipY = flipY ^ place.FlipY };
+                // LibreOffice writes the turn of mirrored shapes as if they were mirrored last.
+                var turn = flipX ^ flipY ? -place.Turn : place.Turn;
+                return Shape(element, master, place.Area, outline, true, element) with { Turn = turn, FlipX = flipX ^ place.FlipX, FlipY = flipY ^ place.FlipY };
             case "rect":
                 var round = Odf.Length(element.Get("draw:corner-radius")) ?? Odf.Length(element.Get("svg:rx")) ?? 0;
                 return Turned(element, master, p => round > 0 && Math.Min(p.Width, p.Height) is > 0 and var least ? new PresetOutline("roundRect", new Dictionary<string, double> { ["adj"] = Math.Min(0.5, round / least) * 100_000 }) : Outline.Box);
@@ -406,15 +408,16 @@ internal sealed class OdpSlideReader
     private SlideItem? Chart(XElement embedded, SKRect area, byte[]? picture)
     {
         var folder = (embedded.Get("xlink:href") ?? string.Empty).TrimStart('.', '/').TrimEnd('/');
-        var chart = folder.Length == 0 ? null : _zip.Xml(folder + "/content.xml")?.Root.One("office:body").One("office:chart").One("chart:chart");
-        if (chart is null)
+        var root = folder.Length == 0 ? null : _zip.Xml(folder + "/content.xml")?.Root;
+        if (root.One("office:body").One("office:chart") is null)
         {
             return null;
         }
 
-        var title = string.Join(' ', chart.All("chart:title").Descendants(Odf.Name("text:p")).Select(p => p.Value)).Trim();
+        var chart = OdfCharts.Read(root);
+        var title = chart?.Title is { } heading ? string.Concat(heading.Pieces.Select(p => p is TextPiece t ? t.Text : " ")).Trim() : string.Empty;
         var drawing = picture is null ? null : ShapePainter.Picture(picture);
-        return new SlideChart(area, title.Length > 0 ? title : "Chart", drawing is null ? null : drawing.Draw);
+        return new SlideChart(area, title.Length > 0 ? title : "Chart", chart is not null ? chart.Draw : drawing is not null ? drawing.Draw : null) { Words = SlideWords.Of(chart, title) };
     }
 
     private SlideItem? Line(XElement element, bool master)
@@ -424,12 +427,12 @@ internal sealed class OdpSlideReader
         var area = new SKRect(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
 
         // Connectors come with the way they take, in hundredths of a millimetre on the slide.
-        if (element.Is("draw:connector") && element.Get("draw:type") is not "line" && OdfForms.Svg(element.Get("svg:d"), null, false, out var reach) is { } way)
+        if (element.Is("draw:connector") && element.Get("draw:type") is not ("line" or "lines") && OdfForms.Svg(element.Get("svg:d"), null, false, out var reach) is { } way)
         {
             const float ToPoints = 72 / 2540f;
             var (middleX, middleY) = (reach.MidX * ToPoints, reach.MidY * ToPoints);
             var place = SKRect.Create(reach.Left * ToPoints, reach.Top * ToPoints, reach.Width * ToPoints, reach.Height * ToPoints);
-            if (Math.Abs(middleX - area.MidX) < 200 + area.Width && Math.Abs(middleY - area.MidY) < 200 + area.Height)
+            if (Math.Abs(middleX - area.MidX) < 100 + area.Width && Math.Abs(middleY - area.MidY) < 100 + area.Height)
             {
                 return Shape(element, master, place, way, true, element) with { Fill = null };
             }

@@ -62,6 +62,9 @@ internal static class OdfForms
         var (width, height) = (view.Count == 4 && view[2] > 0 ? view[2] : wide, view.Count == 4 && view[3] > 0 ? view[3] : high);
         var sums = new OdfSums(geometry, wide, high, left, top, width, height);
 
+        // Each part of a shape out of an Office file can count in a size of its own.
+        var parts = Odf.Numbers(geometry.Get("drawooo:sub-view-size"));
+
         // Shapes with stretch points keep the form of their corners when they get wider or higher.
         double keepX = Odf.Number(geometry.Get("draw:path-stretchpoint-x")) ?? 0, keepY = Odf.Number(geometry.Get("draw:path-stretchpoint-y")) ?? 0;
         double moreX = 0, moreY = 0;
@@ -90,10 +93,14 @@ internal static class OdfForms
             text = area is { Width: > 0, Height: > 0 } ? area : null;
         }
 
-        return new PathOutline(Paths(geometry.Get("draw:enhanced-path") ?? string.Empty, sums, size, Map)) { TextArea = text };
+        SKPoint Own(int part, double x, double y) => (part * 2) + 1 < parts.Count && parts[part * 2] > 0 && parts[(part * 2) + 1] > 0
+            ? Map(left + (x / parts[part * 2] * width), top + (y / parts[(part * 2) + 1] * height))
+            : Map(x, y);
+
+        return new PathOutline(Paths(geometry.Get("draw:enhanced-path") ?? string.Empty, sums, size, Own)) { TextArea = text };
     }
 
-    private static List<OutlinePath> Paths(string text, OdfSums sums, SKSize size, Func<double, double, SKPoint> map)
+    private static List<OutlinePath> Paths(string text, OdfSums sums, SKSize size, Func<int, double, double, SKPoint> map)
     {
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var paths = new List<OutlinePath>();
@@ -102,14 +109,16 @@ internal static class OdfForms
         var tone = 0f;
         var at = 0;
 
+        var part = 0;
         void End()
         {
             if (draw.Steps.Count > 0)
             {
-                paths.Add(new OutlinePath([.. draw.Steps.Select(s => s with { A = map(s.A.X, s.A.Y), B = map(s.B.X, s.B.Y), C = map(s.C.X, s.C.Y) })], Math.Max(size.Width, 0.001f), Math.Max(size.Height, 0.001f)) { Filled = filled, Stroked = stroked, Tone = tone });
+                paths.Add(new OutlinePath([.. draw.Steps.Select(s => s with { A = map(part, s.A.X, s.A.Y), B = map(part, s.B.X, s.B.Y), C = map(part, s.C.X, s.C.Y) })], Math.Max(size.Width, 0.001f), Math.Max(size.Height, 0.001f)) { Filled = filled, Stroked = stroked, Tone = tone });
             }
 
             (draw, filled, stroked, tone) = (new PathDrawer(), true, true, 0);
+            part++;
         }
 
         static bool IsCommand(string word) => word is [>= 'A' and <= 'Z'];
