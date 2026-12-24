@@ -22,8 +22,6 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegFi
     public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount - 2, 1, 16);
 
     /// <summary>FFmpeg is part of the app, so there is nothing to set up.</summary>
-    public EngineSetup? NeedsSetup => null;
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
         var can = to.CanWrite && (from.Group, to.Group) switch

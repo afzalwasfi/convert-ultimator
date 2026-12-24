@@ -351,7 +351,7 @@ public sealed class TextConverterTests : IDisposable
         await File.WriteAllBytesAsync(damaged, "PK\x3\x4 nothing"u8.ToArray(), TestContext.Current.CancellationToken);
         Assert.Contains("damaged", (await Assert.ThrowsAsync<ConversionException>(() => Convert(damaged, "txt"))).Message, StringComparison.Ordinal);
         var locked = Path.Combine(_folder, "b.docx");
-        await File.WriteAllBytesAsync(locked, LibreOfficeTests.Compound("EncryptedPackage", new byte[5000]), TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(locked, OfficeSamples.Compound("EncryptedPackage", new byte[5000]), TestContext.Current.CancellationToken);
         Assert.Contains("password", (await Assert.ThrowsAsync<ConversionException>(() => Convert(locked, "txt"))).Message, StringComparison.Ordinal);
     }
 

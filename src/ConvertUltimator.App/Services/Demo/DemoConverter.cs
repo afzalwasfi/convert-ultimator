@@ -7,19 +7,15 @@ namespace ConvertUltimator.App.Services.Demo;
 /// Pretends to convert: it takes a believable time and writes a file of a believable size, without reading the input.
 /// For --demo, screenshots and tests.
 /// </summary>
-public sealed class DemoConverter(string id, int maxParallel, TimeSpan perFile, double sizeFactor, Func<FileFormat, FileFormat, ConvertOptions, int> score, EngineSetup? setup = null) : IConverter
+public sealed class DemoConverter(string id, int maxParallel, TimeSpan perFile, double sizeFactor, Func<FileFormat, FileFormat, ConvertOptions, int> score) : IConverter
 {
-    private volatile bool _ready;
-
     public string Id => id;
 
     public int MaxParallel => maxParallel;
 
-    public EngineSetup? NeedsSetup => setup is null || _ready ? null : setup with { InstallAsync = InstallAsync };
-
     public int Score(FileFormat from, FileFormat to, ConvertOptions options) => score(from, to, options);
 
-    /// <summary>The same division of work as the real converters. LibreOffice still has to be set up.</summary>
+    /// <summary>The same division of work as the real converters.</summary>
     public static IReadOnlyList<IConverter> CreateSet(double speed = 1)
     {
         TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms / speed);
@@ -37,8 +33,7 @@ public sealed class DemoConverter(string id, int maxParallel, TimeSpan perFile, 
                 || (from.Id is "csv" or "tsv" && to.Id is "xlsx" or "csv" or "tsv" or "html" && from != to) ? 5 : 0),
             new DemoConverter("office", 1, Ms(1100), 0.47, (from, to, options) =>
                 from.Group is FormatGroup.Document or FormatGroup.Spreadsheet or FormatGroup.Presentation && from.Id != "pdf"
-                && (to.Id == "pdf" || (to.Group == from.Group && (from != to || options.Compress))) ? 3 : 0,
-                new EngineSetup("LibreOffice", "needed for Word, Excel and PowerPoint files", "about 350 MB", "https://www.libreoffice.org", null)),
+                && (to.Id == "pdf" || (to.Group == from.Group && (from != to || options.Compress))) ? 3 : 0),
         ];
     }
 
@@ -74,16 +69,5 @@ public sealed class DemoConverter(string id, int maxParallel, TimeSpan perFile, 
         }
 
         return new ConversionOutput([request.Output]);
-    }
-
-    private async Task InstallAsync(IProgress<double> progress, CancellationToken ct)
-    {
-        for (var i = 0; i <= 40; i++)
-        {
-            progress.Report(i / 40.0);
-            await Task.Delay(perFile / 11, ct).ConfigureAwait(false);
-        }
-
-        _ready = true;
     }
 }

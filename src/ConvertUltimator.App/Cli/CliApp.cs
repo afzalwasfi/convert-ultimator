@@ -27,7 +27,6 @@ public static class CliApp
     public const int Ok = 0;
     public const int SomeFailed = 1;
     public const int WrongUsage = 2;
-    public const int SetupNeeded = 3;
 
     /// <summary>What a shell reports for a program that ended with Ctrl+C.</summary>
     public const int StoppedByUser = 130;
@@ -52,12 +51,11 @@ public static class CliApp
           --fill               with --resize: exactly that size, cropping what sticks out
           --strip              remove location, camera and author details
           --merge              with --to pdf: join images or PDFs into one file
-          --setup              set up a free program such as LibreOffice when files need it
           --json               print the result as JSON
           --quiet              print only problems
           --                   everything after this is a file name, even when it starts with a dash
 
-        Exit codes: 0 done, 1 some files failed, 2 wrong usage, 3 a program has to be set up first, 130 stopped.
+        Exit codes: 0 done, 1 some files failed, 2 wrong usage, 130 stopped.
         """;
 
     public static bool IsCommand(IReadOnlyList<string> args) =>
@@ -138,41 +136,12 @@ public static class CliApp
             ? [new PlannedGroup([.. collected.Files.Where(f => planner.CanJoin([f.Format], typed.To[0], options))], typed.To[0], Join: true)]
             : [.. collected.Files.GroupBy(f => TargetFor(f.Format)).Select(g => new PlannedGroup([.. g], g.Key))];
 
-        EngineSetup? Missing(SourceFile f) => typed.Merge
-            ? planner.CanJoin([f.Format], typed.To[0], options) ? planner.JoinNeeds([f.Format], typed.To[0], options) : null
-            : planner.Decide(f.Format, TargetFor(f.Format), options).Setup;
-
-        var refused = false;
-        foreach (var setup in collected.Files.Select(f => f.Format).Distinct().Select(f => Missing(collected.Files.First(x => x.Format == f))).OfType<EngineSetup>().DistinctBy(s => s.Name).ToList())
-        {
-            if (typed.Setup && setup.InstallAsync is { } install)
-            {
-                await error.WriteLineAsync($"Setting up {setup.Name} ({setup.Size})");
-                try
-                {
-                    await install(new Progress<double>(), ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    await error.WriteLineAsync($"{setup.Name} could not be set up. {(ex is ConversionException ? ex.Message : "Check your internet connection.")}");
-                    refused = true;
-                }
-
-                planner.Forget();
-            }
-            else
-            {
-                await error.WriteLineAsync($"{setup.Name} is {setup.Reason} ({setup.Size}, free). {(setup.InstallAsync is null ? $"Get it from {setup.Website}" : "Add --setup to set it up")}.");
-                refused = true;
-            }
-        }
-
         var rows = collected.Files.ToDictionary(f => f, f => new FileRow(f), ReferenceEqualityComparer.Instance as IEqualityComparer<SourceFile>);
         foreach (var file in collected.Files)
         {
             var joins = typed.Merge && planner.CanJoin([file.Format], typed.To[0], options);
             rows[file].Plan(
-                joins ? new Decision(Missing(file) is null ? Verdict.Ready : Verdict.NeedsSetup, typed.To[0], Setup: Missing(file), Reason: "Waits for a program.")
+                joins ? new Decision(Verdict.Ready, typed.To[0])
                 : typed.Merge ? new Decision(Verdict.Impossible, Reason: $"{file.Format.Label} files can't be joined into a PDF.")
                 : planner.Decide(file.Format, TargetFor(file.Format), options),
                 joins);
@@ -229,7 +198,6 @@ public static class CliApp
         }
 
         return ct.IsCancellationRequested ? StoppedByUser
-            : refused ? SetupNeeded
             : Count(JobStage.Failed) > 0 || (total == 0 && skipped.Any(r => r.Decision.Verdict != Verdict.Already)) ? SomeFailed : Ok;
     }
 

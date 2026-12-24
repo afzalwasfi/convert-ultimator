@@ -65,15 +65,6 @@ public partial class MainWindow : Window
             }
         };
 
-        // A program that was set up by hand in the meantime is found when the user comes back.
-        Activated += (_, _) =>
-        {
-            if (viewModel.Offers.Any(o => o.CanOpenSite))
-            {
-                viewModel.EnginesChanged();
-            }
-        };
-
         viewModel.PropertyChanged += (_, e) =>
         {
             var method = _lastInputWasKeyboard ? NavigationMethod.Tab : NavigationMethod.Pointer;

@@ -39,7 +39,7 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
 
     public IReadOnlyList<IConverter> Converters { get; } = converters;
 
-    /// <summary>Ends programs that a converter keeps running, such as LibreOffice.</summary>
+    /// <summary>Ends programs that a converter keeps running.</summary>
     public async ValueTask DisposeAsync()
     {
         foreach (var converter in Converters.OfType<IAsyncDisposable>())
@@ -56,12 +56,10 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
             return null;
         }
 
-        // One that is ready wins over a better one that still has to be set up.
         return Converters
             .Select(c => (Converter: c, Score: c.Score(from, to, options)))
             .Where(x => x.Score > 0)
-            .OrderBy(x => x.Converter.NeedsSetup is null ? 0 : 1)
-            .ThenByDescending(x => x.Score)
+            .OrderByDescending(x => x.Score)
             .Select(x => x.Converter)
             .FirstOrDefault();
     }
@@ -97,10 +95,6 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
             {
                 report(new JobReport(file, JobStage.Failed, Message: $"{file.Format.Label} can't be turned into {target.Label}."));
             }
-            else if (converter.NeedsSetup is { } setup)
-            {
-                report(new JobReport(file, JobStage.Failed, Message: $"{setup.Name} is needed for this."));
-            }
             else
             {
                 work.Add((file, target, converter));
@@ -124,7 +118,7 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
     private async Task MergeAsync(IReadOnlyList<SourceFile> files, FileFormat to, ConvertOptions options, OutputPlace place, Action<JobReport> report, CancellationToken ct)
     {
         var fits = files.Select(f => Pick(f.Format, to, options)).Distinct().ToList();
-        if (fits is not [{ NeedsSetup: null } converter])
+        if (fits is not [{ } converter])
         {
             foreach (var file in files)
             {

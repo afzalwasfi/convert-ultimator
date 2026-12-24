@@ -47,7 +47,6 @@ public sealed class FileRow(SourceFile file) : ObservableObject
         JobStage.Failed => StatusTone.Failed,
         JobStage.AlreadySmall or JobStage.Stopped => StatusTone.Skipped,
         JobStage.Waiting when Decision.Verdict is Verdict.Already or Verdict.Impossible => StatusTone.Skipped,
-        JobStage.Waiting when Decision.Verdict == Verdict.NeedsSetup => StatusTone.Setup,
         _ => StatusTone.None,
     };
 
