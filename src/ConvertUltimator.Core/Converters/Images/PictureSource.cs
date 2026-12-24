@@ -72,6 +72,14 @@ internal sealed partial class PictureSource
         return source;
     }
 
+    /// <summary>A drawing that came out of a document.</summary>
+    internal static PictureSource OpenSvg(byte[] data)
+    {
+        var source = new PictureSource(PrepareSvg(data), MagickFormat.Svg);
+        source.Measure();
+        return source;
+    }
+
     /// <summary>Goes by the content, since pictures often have the wrong extension, and by the name only for formats without a mark.</summary>
     internal static MagickFormat? Recognise(ReadOnlySpan<byte> data, string? extension)
     {

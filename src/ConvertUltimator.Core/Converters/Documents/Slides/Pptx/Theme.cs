@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
@@ -35,6 +36,23 @@ internal sealed class Theme
     }
 
     public Part? Part { get; }
+
+    /// <summary>The same colours and fonts for charts.</summary>
+    public ThemeColors ForCharts()
+    {
+        var colors = new ThemeColors(Part?.Root);
+        foreach (var (name, color) in _colors)
+        {
+            colors.Set(name, color);
+        }
+
+        foreach (var (name, stands) in _map)
+        {
+            colors.Map[name] = stands;
+        }
+
+        return colors;
+    }
 
     /// <summary>The fill, line or effect with this number in the theme. Numbers from 1001 are backgrounds.</summary>
     public XElement? Format(string list, int number)

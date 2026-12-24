@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Charts;
 using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
@@ -475,11 +476,21 @@ internal sealed class SlideReader
         }
     }
 
-    private static SlideChart ChartOf(Part? chart, SKRect area)
+    private SlideChart ChartOf(Part? part, SKRect area)
     {
-        var title = chart?.Root.Deep("title")?.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value) ?? [];
-        var words = string.Concat(title).Trim();
-        return new SlideChart(area, words.Length > 0 ? words : "Chart", null);
+        var theme = part?.First("themeOverride") is { } own ? new Theme(_package.Open(own), null) : _paints.Theme;
+        var chart = part is null ? null : ChartReader.Read(part.Root, theme.ForCharts());
+        if (chart is not null && part!.Root.Kid("spPr") is null)
+        {
+            // Unlike in a spreadsheet the slide can be seen through it.
+            chart = chart with { Back = new ChartInk(Empty: true, NoLine: true) };
+        }
+
+        var title = chart?.Title is { } heading ? string.Concat(heading.Pieces.Select(p => p is TextPiece t ? t.Text : " ")).Trim() : string.Empty;
+        return new SlideChart(area, title.Length > 0 ? title : "Chart", chart is null ? null : chart.Draw)
+        {
+            Words = SlideWords.Of(chart, title),
+        };
     }
 }
 
