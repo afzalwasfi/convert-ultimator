@@ -29,36 +29,6 @@ internal static class PasswordCheck
         }
     }
 
-    /// <summary>Neither an office file nor one of the texts that are often saved under such a name.</summary>
-    public static bool IsUnreadable(string path, string format)
-    {
-        if (format is not ("doc" or "xls" or "ppt" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp"))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var file = SourceStream.Open(path);
-            Span<byte> start = stackalloc byte[512];
-            start = start[..file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)];
-            if (start.StartsWith(CompoundFile.Signature))
-            {
-                var inside = new CompoundFile(file);
-                return !new[] { "WordDocument", "Workbook", "Book", "PowerPoint Document", "EncryptedPackage" }.Any(inside.Has);
-            }
-
-            // Packages; web pages and rich text under a Word name, which are text; Word 2 and Excel 4 files, which have their own marks.
-            return !start.StartsWith("PK"u8) && !start.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) && !start.StartsWith((ReadOnlySpan<byte>)[0xDB, 0xA5])
-                && !(start.Length > 1 && start[0] == 9 && start[1] is 0 or 2 or 4) && start.Contains((byte)0);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException)
-        {
-            // Whoever reads it next says what is wrong.
-            return false;
-        }
-    }
-
     /// <summary>OpenDocument lists how each part is encrypted.</summary>
     private static bool IsLockedZip(Stream file)
     {

@@ -6,6 +6,8 @@ using ConvertUltimator.Core.Converters.Documents.Old;
 using ConvertUltimator.Core.Converters.Documents.Sheets;
 using ConvertUltimator.Core.Converters.Documents.Slides;
 using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
+using ConvertUltimator.Core.Converters.Documents.Tables;
+using ConvertUltimator.Core.Converters.Documents.TextFiles;
 using ConvertUltimator.Core.Converters.Documents.Words;
 using ConvertUltimator.Core.Formats;
 
@@ -76,21 +78,34 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
             throw new ConversionException(PasswordCheck.Message);
         }
 
-        if (PasswordCheck.IsUnreadable(input, from))
+        if (!Texts.Contains(from) && !Lists.Contains(from))
         {
-            throw new ConversionException("This file is damaged or is not what its name says.");
+            // What is inside counts, not the name: exports of web sites are often pages or text called .doc or .xls.
+            var real = RealKind.Of(input, from);
+            if (real is null || !(Family(real) == Family(from) || (Family(real) == "any" && Family(from) != "slides")))
+            {
+                throw new ConversionException("This file is damaged or is not what its name says.");
+            }
+
+            from = real;
         }
 
         var name = Path.GetFileNameWithoutExtension(input);
         if (Texts.Contains(from) || Lists.Contains(from))
         {
-            var bridge = FileFormats.Get(Texts.Contains(from) ? "docx" : "xlsx");
-            var path = Path.Combine(request.WorkFolder, "bridge" + bridge.Extension);
-            await Task.Run(() => TextConverter.Convert(input, request.From, bridge, path, request.WorkFolder, ct), ct).ConfigureAwait(false);
-            (input, from) = (path, bridge.Id);
+            var book = Books.Contains(request.From.Id) || Lists.Contains(from);
+            var path = Path.Combine(request.WorkFolder, book ? "bridge.xlsx" : "bridge.docx");
+            await Task.Run(() => Bridge(input, FileFormats.Get(from), book, path, request.WorkFolder, name, ct), ct).ConfigureAwait(false);
+            (input, from) = (path, book ? "xlsx" : "docx");
         }
 
         ZipGuard.CheckFile(input);
+        if (from == to)
+        {
+            // Only its name was wrong, or it was made for this just now.
+            File.Copy(input, request.Output, overwrite: true);
+            return new ConversionOutput([request.Output]);
+        }
 
         // Pages are drawn once, as a PDF; pictures and smaller PDFs are made from that.
         var options = request.Options;
@@ -99,7 +114,7 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         {
             var pages = Path.Combine(request.WorkFolder, "pages.pdf");
             await Task.Run(() => Write(input, from, "pdf", pages, name, new Part(progress, 0, 0.7), ct), ct).ConfigureAwait(false);
-            return await _pdf.ConvertAsync(request with { Inputs = [pages], From = FileFormats.Get("pdf") }, new Part(progress, 0.7, 1), ct).ConfigureAwait(false);
+            return await _pdf.ConvertAsync(request with { Inputs = [pages], From = FileFormats.Get("pdf"), Options = options with { Compress = options.Compress || options.Quality is not null } }, new Part(progress, 0.7, 1), ct).ConfigureAwait(false);
         }
 
         // Plain formats are written by TextConverter, so they look the same whatever they were made from.
@@ -110,7 +125,15 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
             return await Task.Run(
                 () =>
                 {
-                    Write(input, from, middle, path, name, new Part(progress, 0, 0.8), ct);
+                    if (from == middle)
+                    {
+                        path = input;
+                    }
+                    else
+                    {
+                        Write(input, from, middle, path, name, new Part(progress, 0, 0.8), ct);
+                    }
+
                     var made = TextConverter.Convert(path, FileFormats.Get(middle), request.To, request.Output, request.WorkFolder, ct, name);
                     progress.Report(1);
                     return made;
@@ -121,6 +144,32 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         await Task.Run(() => Write(input, from, to, request.Output, name, progress, ct), ct).ConfigureAwait(false);
         progress.Report(1);
         return new ConversionOutput([request.Output]);
+    }
+
+    /// <summary>Which model a format is read into. Web pages can hold both text and tables.</summary>
+    private static string Family(string format) => format switch
+    {
+        "html" => "any",
+        _ when Words.Contains(format) || Texts.Contains(format) => "text",
+        _ when Books.Contains(format) || Lists.Contains(format) => "tables",
+        _ => "slides",
+    };
+
+    private static void Bridge(string input, FileFormat from, bool book, string path, string workFolder, string name, CancellationToken ct)
+    {
+        if (book && from.Id == "html")
+        {
+            var rows = PageRows.Of(HtmlReader.Read(TextFile.Read(input, html: true), ct)).ToList();
+            if (rows.Count == 0)
+            {
+                throw new ConversionException("There is no text in this file.");
+            }
+
+            XlsxWriter.Write(rows, path, ct);
+            return;
+        }
+
+        TextConverter.Convert(input, from, FileFormats.Get(book ? "xlsx" : "docx"), path, workFolder, ct, name);
     }
 
     private static void Write(string input, string from, string to, string output, string name, IProgress<double> progress, CancellationToken ct)
