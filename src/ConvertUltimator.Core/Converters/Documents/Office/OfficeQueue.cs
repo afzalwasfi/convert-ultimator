@@ -22,6 +22,7 @@ internal sealed partial class OfficeQueue(IProcessRunner runner, IAppLog log, st
     private readonly List<Item> _waiting = [];
     private readonly List<Task> _lanes = [];
     private readonly CancellationTokenSource _closing = new();
+    private int _busy;
 
     /// <summary>How long one file may take. Every sign of life starts it again.</summary>
     public TimeSpan Patience { get; init; } = TimeSpan.FromMinutes(5);
@@ -119,12 +120,16 @@ internal sealed partial class OfficeQueue(IProcessRunner runner, IAppLog log, st
     {
         OfficeProfile? profile = null;
         List<Item> group = [];
+        var busy = false;
         try
         {
             while ((group = await TakeAsync().ConfigureAwait(false)).Count > 0)
             {
+                busy = true;
                 profile ??= OfficeProfile.Take(group[0].Program.DataFolder ?? dataFolder);
                 await RunGroupAsync(profile, group).ConfigureAwait(false);
+                Interlocked.Decrement(ref _busy);
+                busy = false;
             }
         }
         catch (Exception ex)
@@ -134,6 +139,7 @@ internal sealed partial class OfficeQueue(IProcessRunner runner, IAppLog log, st
         }
         finally
         {
+            Interlocked.Add(ref _busy, busy ? -1 : 0);
             profile?.Dispose();
         }
     }
@@ -171,9 +177,10 @@ internal sealed partial class OfficeQueue(IProcessRunner runner, IAppLog log, st
 
             var first = _waiting[0];
             var same = first.Alone ? [first] : _waiting.Where(i => !i.Alone && i.Target == first.Target && i.Program == first.Program).ToList();
-            var count = same.Count >= WorthSplitting && _lanes.Count < MaxLanes ? (same.Count + 1) / 2 : same.Count;
+            var count = same.Count >= WorthSplitting && _busy < MaxLanes - 1 ? (same.Count + 1) / 2 : same.Count;
             var taken = same.Take(Math.Min(count, MaxFiles)).ToList();
             _waiting.RemoveAll(taken.Contains);
+            Interlocked.Increment(ref _busy);
             StartLane();
             return taken;
         }

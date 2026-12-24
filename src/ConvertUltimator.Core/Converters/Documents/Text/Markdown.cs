@@ -322,7 +322,7 @@ internal static class Markdown
         var first = line.Length - trimmed.Length > 0 ? string.Concat(Enumerable.Repeat("&nbsp;", Math.Min(40, line.Length - trimmed.Length))) : string.Empty;
         var digits = trimmed.TakeWhile(char.IsAsciiDigit).Count();
         return first + (trimmed.Length > 0 && (trimmed[0] is '#' or '>' or '=' or '|' || (trimmed[0] is '+' or '-' && (trimmed.Length == 1 || trimmed[1] is ' ' or '-'))) ? "\\" + trimmed
-            : digits is > 0 and < 10 && digits < trimmed.Length && trimmed[digits] is '.' or ')' ? trimmed[..digits] + "\\" + trimmed[digits..]
+            : digits is > 0 and < 10 && digits < trimmed.Length && trimmed[digits] is '.' or ')' && (digits + 1 == trimmed.Length || trimmed[digits + 1] == ' ') ? trimmed[..digits] + "\\" + trimmed[digits..]
             : trimmed);
     }));
 }

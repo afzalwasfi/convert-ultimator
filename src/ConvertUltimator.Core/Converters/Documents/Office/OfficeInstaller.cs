@@ -75,6 +75,6 @@ internal static partial class OfficeInstaller
         return total > 0 ? Math.Clamp(Bytes(m.Groups[1].Value, m.Groups[2].Value) / total, 0, 1) : null;
     }
 
-    [GeneratedRegex(@"(\d+(?:\.\d+)?) ?(B|KB|MB|GB) ?/ ?(\d+(?:\.\d+)?) ?(B|KB|MB|GB)")]
+    [GeneratedRegex(@"(\d+(?:\.\d+)?) ?(B|KB|MB|GB) */ *(\d+(?:\.\d+)?) ?(B|KB|MB|GB)")]
     private static partial Regex Downloaded();
 }

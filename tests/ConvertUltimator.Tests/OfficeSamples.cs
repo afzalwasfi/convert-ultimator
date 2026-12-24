@@ -125,7 +125,7 @@ internal static class OfficeSamples
             ("xl/_rels/workbook.xml.rels", $"""<Relationships xmlns="{p}/relationships">{string.Concat(sheets.Select((_, i) => $"<Relationship Id=\"r{i + 1}\" Type=\"{r}/worksheet\" Target=\"worksheets/sheet{i + 1}.xml\"/>"))}<Relationship Id="s" Type="{r}/styles" Target="styles.xml"/><Relationship Id="t" Type="{r}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"""),
             ("xl/styles.xml", $"""<styleSheet xmlns="{x}"><numFmts count="3"><numFmt numFmtId="170" formatCode="dd/mm/yyyy"/><numFmt numFmtId="171" formatCode="[Red]&quot;day&quot;\ 00000"/><numFmt numFmtId="172" formatCode="#,##0.00\ &quot;Rs&quot;"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf/><xf numFmtId="14"/><xf numFmtId="170"/><xf numFmtId="171"/><xf numFmtId="172"/><xf numFmtId="10"/></cellXfs></styleSheet>"""),
             ("xl/sharedStrings.xml", $"""<sst xmlns="{x}"><si><t>Fruit</t></si><si><r><t>App</t></r><r><t>les</t></r></si></sst>"""),
-            .. sheets.Select((s, i) => ($"xl/worksheets/sheet{i + 1}.xml", $"""<worksheet xmlns="{x}"><sheetData>{s.Rows}</sheetData></worksheet>""")),
+            .. sheets.Select((s, i) => ($"xl/worksheets/sheet{i + 1}.xml", $"""<worksheet xmlns="{x}"><cols><col min="1" max="5" width="16" customWidth="1"/></cols><sheetData>{s.Rows}</sheetData></worksheet>""")),
         ]);
     }
 
@@ -156,5 +156,42 @@ internal static class OfficeSamples
             ("ppt/slideMasters/slideMaster1.xml", $"""<p:sldMaster {ns}><p:cSld><p:spTree>{group}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="r1"/></p:sldLayoutIdLst></p:sldMaster>"""),
             ("ppt/slideMasters/_rels/slideMaster1.xml.rels", Links("slideLayout=../slideLayouts/slideLayout1.xml", "theme=../theme/theme1.xml")),
             ("ppt/theme/theme1.xml", $"""<a:theme xmlns:a="{a}" name="t"><a:themeElements><a:clrScheme name="c"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="000000"/></a:dk2><a:lt2><a:srgbClr val="FFFFFF"/></a:lt2>{string.Concat(Enumerable.Range(1, 6).Select(i => $"<a:accent{i}><a:srgbClr val=\"4472C4\"/></a:accent{i}>"))}<a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink></a:clrScheme><a:fontScheme name="f"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="s"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln/><a:ln/><a:ln/></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"""));
+    }
+
+    private static readonly string[] Lines = ["Quarterly report", "Plain words, bold words", "Nested point", "Second chapter", "Wise words", "Apples", "1.50", "indented();", Arabic, Urdu, Chinese + Emoji];
+
+    public static string Rtf(string path)
+    {
+        var text = new StringBuilder(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}");
+        foreach (var line in Lines)
+        {
+            text.Append(@"\pard ").Append(string.Concat(line.Select(c => c < 128 ? c.ToString() : $@"\u{(short)c}?"))).Append(@"\par ");
+        }
+
+        File.WriteAllText(path, text.Append('}').ToString(), Encoding.ASCII);
+        return path;
+    }
+
+    /// <summary>An OpenDocument file: text, sheet or slides.</summary>
+    public static string Open(string path)
+    {
+        var kind = Path.GetExtension(path) switch { ".odt" => "text", ".ods" => "spreadsheet", _ => "presentation" };
+        string Row(params string[] cells) => $"<table:table-row>{string.Concat(cells.Select(c => double.TryParse(c, System.Globalization.CultureInfo.InvariantCulture, out var n) && c[0] != '0' ? $"<table:table-cell office:value-type=\"float\" office:value=\"{c}\"><text:p>{c}</text:p></table:table-cell>" : $"<table:table-cell office:value-type=\"string\"><text:p>{c}</text:p></table:table-cell>"))}</table:table-row>";
+        string Slide(string text) => $"<draw:page draw:name=\"{text[..3]}\" draw:master-page-name=\"m\" draw:style-name=\"dp\"><draw:frame svg:x=\"2cm\" svg:y=\"2cm\" svg:width=\"20cm\" svg:height=\"4cm\"><draw:text-box><text:p>{text}</text:p></draw:text-box></draw:frame></draw:page>";
+        var body = kind switch
+        {
+            "text" => string.Concat(Lines.Select(l => $"<text:p>{l}</text:p>")),
+            "spreadsheet" => $"<table:table table:name=\"First\">{Row("Fruit", "Code")}{Row("Apples", "00123", "1.5")}{Row(Arabic, Chinese, "24")}</table:table>",
+            _ => Slide("Opening slide") + Slide("Closing " + Arabic),
+        };
+        const string names = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" office:version=\"1.3\"";
+        const string blue = "<style:style style:name=\"dp\" style:family=\"drawing-page\"><style:drawing-page-properties draw:fill=\"solid\" draw:fill-color=\"#2050c0\"/></style:style>";
+        var type = "application/vnd.oasis.opendocument." + kind;
+        return Zip(
+            path,
+            ("mimetype", type),
+            ("META-INF/manifest.xml", $"<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{type}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>"),
+            ("styles.xml", $"<office:document-styles {names}><office:automatic-styles><style:page-layout style:name=\"pl\"><style:page-layout-properties fo:page-width=\"{(kind == "presentation" ? "33.867cm" : "21cm")}\" fo:page-height=\"{(kind == "presentation" ? "19.05cm" : "29.7cm")}\" fo:margin=\"1cm\"/></style:page-layout>{blue}</office:automatic-styles><office:master-styles><style:master-page style:name=\"m\" style:page-layout-name=\"pl\" draw:style-name=\"dp\"/></office:master-styles></office:document-styles>"),
+            ("content.xml", $"<office:document-content {names}><office:automatic-styles>{blue}</office:automatic-styles><office:body><office:{kind}>{body}</office:{kind}></office:body></office:document-content>"));
     }
 }

@@ -123,11 +123,24 @@ internal static class XlsxWriter
                     widths.Add(8);
                 }
 
-                widths[c] = Math.Max(widths[c], Math.Min(50, row[c].Length + 2));
+                widths[c] = Math.Max(widths[c], Math.Min(50, Room(row[c])));
             }
         }
 
         return widths;
+    }
+
+    /// <summary>In widths of a digit; Chinese and emoji take two, and only the longest line counts.</summary>
+    private static int Room(string text)
+    {
+        var (most, line) = (0, 0);
+        foreach (var c in text.Length > 200 ? text.AsSpan(0, 200) : text)
+        {
+            line = c == '\n' ? 0 : line + (c is >= '\u1100' and <= '\uD7FF' or >= '\uF900' and <= '\uFAFF' or >= '\uFF00' and <= '\uFF60' ? 2 : 1);
+            most = Math.Max(most, line);
+        }
+
+        return most + 2;
     }
 
     private static void WriteRow(XmlWriter xml, string[] row, int number, ref bool cut)
