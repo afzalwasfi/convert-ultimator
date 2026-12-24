@@ -371,6 +371,10 @@ internal static class BiffFormula
 
         private static readonly Dictionary<int, (string Name, int Count)> Known = Make();
 
+        private static readonly Dictionary<string, (int Number, int Count)> Numbers = Known.ToDictionary(f => f.Value.Name, f => (f.Key, f.Value.Count), StringComparer.OrdinalIgnoreCase);
+
+        public static (int Number, int Count)? Find(string name) => Numbers.TryGetValue(name, out var found) ? found : null;
+
         public static (string Name, int Count)? Get(int number) => Known.TryGetValue(number, out var found) ? found : null;
 
         private static Dictionary<int, (string Name, int Count)> Make() => All.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(f => f.Split(' ')).ToDictionary(f => int.Parse(f[0], CultureInfo.InvariantCulture), f => (f[1], int.Parse(f[2], CultureInfo.InvariantCulture)));
