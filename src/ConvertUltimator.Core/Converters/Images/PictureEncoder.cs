@@ -79,7 +79,7 @@ internal sealed class PictureEncoder(string to, ConvertOptions options, Cancella
                 foreach (var frame in smaller)
                 {
                     ct.ThrowIfCancellationRequested();
-                    PictureResizer.Resize(frame, (int)Math.Max(1, Math.Round(width * scale)), (int)Math.Max(1, Math.Round(height * scale)), ct);
+                    PictureResizer.Resize(frame, (int)Math.Max(1, Math.Round(frame.Width * scale)), (int)Math.Max(1, Math.Round(frame.Height * scale)), ct);
                 }
 
                 if (!ReferenceEquals(frames, original))

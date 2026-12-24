@@ -17,6 +17,13 @@ internal static class JpegFile
             }
 
             var marker = data[at + 1];
+            if (marker == 0xFF)
+            {
+                // Padding.
+                at++;
+                continue;
+            }
+
             if (marker == 0xDA)
             {
                 // Phones append whole videos and depth maps after the picture.

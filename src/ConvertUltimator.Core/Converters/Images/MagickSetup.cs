@@ -42,14 +42,15 @@ public static class MagickSetup
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
             "ConvertUltimator",
             $"magick-{typeof(MagickImage).Assembly.GetName().Version}");
-        Directory.CreateDirectory(folder);
-        foreach (var file in files.All)
+        try
         {
-            var path = Path.Combine(folder, file.FileName);
-            if (!File.Exists(path) || File.ReadAllText(path) != file.Data)
-            {
-                File.WriteAllText(path, file.Data);
-            }
+            WriteTo(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Another copy of the app may be writing the same files, or the folder is locked.
+            folder = Directory.CreateTempSubdirectory("ConvertUltimator-").FullName;
+            WriteTo(folder);
         }
 
         MagickNET.Initialize(files, folder);
@@ -75,6 +76,19 @@ public static class MagickSetup
         catch (MagickException)
         {
             return false;
+        }
+
+        void WriteTo(string place)
+        {
+            Directory.CreateDirectory(place);
+            foreach (var file in files.All)
+            {
+                var path = Path.Combine(place, file.FileName);
+                if (!File.Exists(path) || File.ReadAllText(path) != file.Data)
+                {
+                    File.WriteAllText(path, file.Data);
+                }
+            }
         }
     }
 }

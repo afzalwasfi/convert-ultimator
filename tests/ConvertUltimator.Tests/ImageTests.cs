@@ -421,6 +421,39 @@ public sealed class ImageTests : IDisposable
     }
 
     [Fact]
+    public async Task Pages_keep_their_shape_when_scaled_to_fit()
+    {
+        using var pages = new MagickImageCollection { ImageSamples.Photo(300, 200), ImageSamples.Photo(100, 400) };
+        var result = await One(pages.ToByteArray(MagickFormat.Tiff), "tiff", "tiff", new(TargetBytes: 60_000));
+        Assert.InRange(result.Length, 1, 60_000);
+        using var read = new MagickImageCollection(result);
+        Assert.Equal([1.5, 0.25], read.Select(p => Math.Round((double)p.Width / p.Height, 1) is 1.5 ? 1.5 : Math.Round((double)p.Width / p.Height * 20) / 20));
+    }
+
+    [Theory]
+    [InlineData("jpg")]
+    [InlineData("png")]
+    [InlineData("webp")]
+    [InlineData("heic")]
+    [InlineData("tiff")]
+    [InlineData("raw")]
+    public async Task A_cut_off_file_is_not_passed_off_as_good(string format)
+    {
+        using var photo = ImageSamples.Photo(400, 300);
+        var whole = format is "heic" or "raw" ? ImageSamples.File(format) : photo.ToByteArray(ImageSamples.Coder(format));
+        foreach (var to in new[] { "png", "pdf" })
+        {
+            if (format != to)
+            {
+                // What is left of a JPEG can be saved, with a word about it. The rest fails.
+                ConversionOutput? output = null;
+                var error = await Record.ExceptionAsync(async () => output = await Convert([Put($"cut.{format}", whole[..(whole.Length / 2)])], to));
+                Assert.True(format == "jpg" ? output?.Note?.Contains("missing") == true : error is not null);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Icon_has_every_size()
     {
         using var photo = ImageSamples.Picture(600, 450);

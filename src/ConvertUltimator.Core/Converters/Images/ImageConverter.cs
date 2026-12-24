@@ -76,7 +76,7 @@ public sealed class ImageConverter(IAppLog log) : IConverter
                 note = Join("Only the first picture of the animation is kept.", note);
             }
 
-            return new ConversionOutput([request.Output], note);
+            return new ConversionOutput([request.Output], Join(source.Warning, note));
         }
 
         var outputs = new List<string>();
@@ -346,7 +346,7 @@ public sealed class ImageConverter(IAppLog log) : IConverter
         var (jpeg, note) = new PictureEncoder("jpg", options, ct).Encode(frames, source.Coder == MagickFormat.Jpeg ? source.Quality : 0, mayBeDrawing: false);
         using var made = new MagickImage();
         made.Ping(jpeg, new MagickReadSettings { Format = MagickFormat.Jpeg });
-        return (PdfPicture.FromJpeg(jpeg, (int)made.Width, (int)made.Height, made.ColorSpace == ColorSpace.Gray, Orientation.TopLeft), note);
+        return (PdfPicture.FromJpeg(jpeg, (int)made.Width, (int)made.Height, made.ColorSpace == ColorSpace.Gray, Orientation.TopLeft), Join(source.Warning, note));
     }
 
     /// <summary>The JPEG itself, when a PDF shows it the same way.</summary>
@@ -359,7 +359,7 @@ public sealed class ImageConverter(IAppLog log) : IConverter
             return null;
         }
 
-        // Also finds files that are cut off; those take the normal way, which says so.
+        // Also finds files that are cut off; those take the normal way, which adds a note.
         var plain = JpegFile.WithoutDetails(source.Data);
         return plain is null ? null : PdfPicture.FromJpeg(options.RemoveMetadata ? plain : source.Data, source.Width, source.Height, info.ColorSpace == ColorSpace.Gray, source.Orientation);
     }
@@ -413,7 +413,7 @@ public sealed class ImageConverter(IAppLog log) : IConverter
         }
     }
 
-    private static string Join(string first, string? second) => second is null ? first : $"{first} {second}";
+    private static string? Join(string? first, string? second) => first is null ? second : second is null ? first : $"{first} {second}";
 
     private static IReadOnlySet<string> Supported(Func<IMagickFormatInfo, bool> able)
     {

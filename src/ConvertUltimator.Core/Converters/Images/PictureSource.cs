@@ -37,6 +37,11 @@ internal sealed partial class PictureSource
     /// <summary>The quality a JPEG was saved with.</summary>
     public int Quality { get; private set; }
 
+    /// <summary>The library reads these without a word and leaves the rest grey, so the user has to be told.</summary>
+    public string? Warning => Coder == MagickFormat.Jpeg && JpegFile.WithoutDetails(Data) is null
+        ? "The end of this file is missing, so a part of the picture may be blank."
+        : null;
+
     public bool IsAnimation => Frames > 1 && Coder is (MagickFormat.Gif or MagickFormat.WebP);
 
     public bool HasPages => Frames > 1 && Coder == MagickFormat.Tiff;
