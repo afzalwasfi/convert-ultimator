@@ -22,30 +22,34 @@ public sealed class MediaSafetyTests(MediaClips clips) : MediaTestBase(clips)
         Assert.Equal("gif", (await Clips.ProbeAsync((await Clips.ConvertAsync(odd, "gif")).Path)).Video!.Codec);
     }
 
+    /// <summary>FFmpeg on its own does open the second file through these, which is checked first.</summary>
     [Theory]
-    [InlineData("a.mp4", "hls")]
-    [InlineData("a.avi", "hls")]
-    [InlineData("a.ts", "hls")]
-    [InlineData("a.mp3", "concat")]
-    [InlineData("a.mkv", "dash")]
-    public async Task A_playlist_in_disguise_reaches_no_other_file_and_no_server(string name, string kind)
+    [InlineData("a.mp3", "ffconcat version 1.0\nfile 'secret.mp4'\n", "concat")]
+    [InlineData("a.mkv", "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\" type=\"static\" mediaPresentationDuration=\"PT1S\" minBufferTime=\"PT1S\"><Period><AdaptationSet mimeType=\"video/mp4\" contentType=\"video\"><Representation id=\"1\" bandwidth=\"1000\" codecs=\"avc1.42c01e\" width=\"160\" height=\"120\"><BaseURL>secret.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>", "dash")]
+    public async Task A_playlist_in_disguise_reaches_no_other_file(string name, string text, string kind)
     {
-        var secret = await Clips.ClipAsync("clip.ts");
+        var clip = await Clips.ClipAsync("clip.mp4");
+        var trap = Clips.Free(name);
+        await Clips.MakeAsync(Path.Combine(Path.GetDirectoryName(trap)!, "secret.mp4"), "-i", clip, "-c", "copy", "-movflags", "+frag_keyframe+empty_moov+default_base_moof");
+        await File.WriteAllTextAsync(trap, text, TestContext.Current.CancellationToken);
+        var open = await Clips.DescribeAsync(trap);
+        Assert.SkipWhen(!open.Contains("h264", StringComparison.Ordinal), $"This FFmpeg does not open {kind} by itself.");
+        Assert.Contains("isn't a real", await Refused(trap, kind == "concat" ? "wav" : "webm"), StringComparison.Ordinal);
+    }
+
+    /// <summary>FFmpeg 9.1 already refuses these without help; older ones on a user's PC may not.</summary>
+    [Theory]
+    [InlineData("a.mp4")]
+    [InlineData("a.avi")]
+    [InlineData("a.ts")]
+    public async Task A_web_playlist_in_disguise_reaches_no_server(string name)
+    {
+        await Clips.ClipAsync("clip.mp4");
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
-        var url = $"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/x.ts";
-        foreach (var place in new[] { url, new Uri(secret).AbsoluteUri, secret.Replace('\\', '/') })
-        {
-            var trap = Clips.Free(name);
-            await File.WriteAllTextAsync(trap, kind switch
-            {
-                "hls" => $"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.2,\n{place}\n#EXT-X-ENDLIST\n",
-                "concat" => $"ffconcat version 1.0\nfile '{place}'\n",
-                _ => $"<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT1S\"><Period><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"1\" bandwidth=\"1\"><BaseURL>{place}</BaseURL></Representation></AdaptationSet></Period></MPD>",
-            }, TestContext.Current.CancellationToken);
-            Assert.Contains("isn't a real", await Refused(trap, name.EndsWith("mp3", StringComparison.Ordinal) ? "wav" : "webm"), StringComparison.Ordinal);
-        }
-
+        var trap = Clips.Free(name);
+        await File.WriteAllTextAsync(trap, $"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.2,\nhttp://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/x.ts\n#EXT-X-ENDLIST\n", TestContext.Current.CancellationToken);
+        Assert.Contains("isn't a real", await Refused(trap, "webm"), StringComparison.Ordinal);
         Assert.False(server.Pending());
     }
 

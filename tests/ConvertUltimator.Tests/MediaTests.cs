@@ -88,6 +88,21 @@ public sealed class MediaTests(MediaClips clips) : MediaTestBase(clips)
         }
     }
 
+    [Theory]
+    [InlineData("mp4")]
+    [InlineData("mov")]
+    [InlineData("3gp")]
+    public async Task Starts_to_play_at_once_and_has_no_time_code_track(string to)
+    {
+        await Clips.ClipAsync("clip.mp4");
+        var camera = await Clips.SharedAsync("camera.mov", p => Clips.MakeAsync(p, [.. Picture("160x120"), .. H264, "-timecode", "01:00:00:00"]));
+        Assert.NotEmpty((await Clips.ProbeAsync(camera)).Of(StreamKind.Other));
+        var (path, _) = await Clips.ConvertAsync(camera, to, new ConvertOptions(Compress: true));
+        Assert.Empty((await Clips.ProbeAsync(path)).Of(StreamKind.Other));
+        var text = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        Assert.InRange(text.IndexOf("moov", StringComparison.Ordinal), 1, text.IndexOf("mdat", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Leaving_out_a_sound_track_is_mentioned()
     {

@@ -19,6 +19,11 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
     [InlineData("avi")]
     [InlineData("wmv")]
     [InlineData("mpg")]
+    [InlineData("mov")]
+    [InlineData("flv")]
+    [InlineData("ts")]
+    [InlineData("3gp")]
+    [InlineData("ogv")]
     public async Task Compressing_a_video_is_clearly_smaller_and_still_good(string format)
     {
         await Clips.ClipAsync("clip.mp4");
@@ -27,6 +32,7 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
             "webm" => ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "0", "-crf", "15"],
             "avi" => ["-c:v", "mpeg4", "-q:v", "2"],
             "wmv" => ["-c:v", "wmv2", "-q:v", "2"],
+            "ogv" => ["-c:v", "libtheora", "-q:v", "10"],
             "mpg" => ["-c:v", "mpeg2video", "-q:v", "2"],
             _ => [.. H264, "-crf", "12"],
         };
@@ -61,12 +67,15 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
     [InlineData("wma")]
     [InlineData("flac")]
     [InlineData("wav")]
+    [InlineData("aac")]
+    [InlineData("ac3")]
+    [InlineData("aiff")]
     public async Task Compressing_sound_is_smaller(string format)
     {
         await Clips.ClipAsync("clip.mp4");
-        var lossless = format is "flac" or "wav";
+        var lossless = format is "flac" or "wav" or "aiff";
         var source = await Clips.MakeAsync(Clips.Free("a." + format), ["-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.3:duration=2:sample_rate=48000", "-ac", "2", .. lossless
-            ? (string[])["-c:a", format == "wav" ? "pcm_s24le" : "flac", "-sample_fmt", "s32"]
+            ? (string[])["-c:a", format switch { "wav" => "pcm_s24le", "aiff" => "pcm_s24be", _ => "flac" }, "-sample_fmt", "s32"]
             : ["-b:a", "256k"]]);
         var (path, _) = await Clips.ConvertAsync(source, format, new ConvertOptions(Compress: true));
         Assert.InRange(new FileInfo(path).Length, 1000, new FileInfo(source).Length * 0.8);

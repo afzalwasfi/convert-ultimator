@@ -130,7 +130,7 @@ internal static class MediaPlanner
             args.AddRange(["-map_metadata:s:t", "0:s:t"]);
         }
 
-        if (target.Muxer is "mp4" or "mov")
+        if (target.Muxer is "mp4" or "mov" or "3gp")
         {
             args.AddRange(["-movflags", "+faststart", "-write_tmcd", "0"]);
         }
