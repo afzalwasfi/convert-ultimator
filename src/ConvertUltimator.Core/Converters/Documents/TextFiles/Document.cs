@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>What all text formats have in common. Every reader makes one and every writer takes one.</summary>
 internal sealed record Document(IReadOnlyList<Block> Blocks, string? Title = null, string? Author = null, string? Language = null);

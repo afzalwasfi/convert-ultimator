@@ -3,7 +3,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Tables;
 
 /// <summary>Reads what the cells of a workbook show: formulas give their last result, dates look like dates.</summary>
 internal static class XlsxReader

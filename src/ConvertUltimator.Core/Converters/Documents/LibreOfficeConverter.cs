@@ -12,7 +12,7 @@ public sealed class LibreOfficeConverter(IProcessRunner runner, IAppLog log, Fun
     // Text formats are made into docx or xlsx first: LibreOffice reads those better than it guesses at encodings and separators.
     private static readonly FrozenSet<string> Texts = ["txt", "md", "html", "epub"];
     private static readonly FrozenSet<string> Lists = ["csv", "tsv"];
-    private static readonly FrozenSet<string> Pictures = ["jpg", "png", "webp", "tiff", "bmp", "gif", "avif"];
+    private static readonly FrozenSet<string> Pictures = ["jpg", "png", "webp", "tiff"];
 
     private static readonly FrozenDictionary<string, string> Documents = new Dictionary<string, string>
     {
@@ -69,6 +69,11 @@ public sealed class LibreOfficeConverter(IProcessRunner runner, IAppLog log, Fun
             throw new ConversionException(PasswordCheck.Message);
         }
 
+        if (PasswordCheck.IsUnreadable(input, from))
+        {
+            throw new ConversionException("This file is damaged or is not what its name says.");
+        }
+
         if (Texts.Contains(from) || Lists.Contains(from))
         {
             var bridge = Texts.Contains(from) ? FileFormats.Get("docx") : FileFormats.Get("xlsx");
@@ -91,7 +96,7 @@ public sealed class LibreOfficeConverter(IProcessRunner runner, IAppLog log, Fun
         return after switch
         {
             null => new ConversionOutput([request.Output]),
-            "pdf" => new ConversionOutput(PagePictures.Draw(middle, request.To, request.WorkFolder, Slides.ContainsKey(from), request.Options, new Part(progress, 0.8, 1), ct)),
+            "pdf" => await new PdfConverter(log).ConvertAsync(request with { Inputs = [middle], From = FileFormats.Get("pdf") }, new Part(progress, 0.8, 1), ct).ConfigureAwait(false),
             _ => TextConverter.Convert(middle, FileFormats.Get(after), request.To, request.Output, request.WorkFolder, ct, Path.GetFileNameWithoutExtension(request.Input)),
         };
     }

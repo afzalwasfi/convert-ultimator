@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Writes a Word document with real headings, lists, tables and links, so it can be edited, searched and navigated like one made by hand.</summary>
 internal sealed class DocxWriter

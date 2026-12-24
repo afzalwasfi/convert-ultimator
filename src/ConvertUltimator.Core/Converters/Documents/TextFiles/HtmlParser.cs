@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using System.Net;
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>An element, or text when <see cref="Tag"/> is empty.</summary>
 internal sealed class HtmlNode(string tag, string text = "")

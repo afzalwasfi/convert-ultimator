@@ -58,6 +58,7 @@ internal static class OfficeSamples
 
     public static byte[] Photo(int width, int height, MagickFormat format, int quality = 95)
     {
+        ConvertUltimator.Core.Converters.Images.MagickSetup.Ensure();
         using var image = new MagickImage(new MagickColor("#d03020"), (uint)width, (uint)height) { Quality = (uint)quality };
         return image.ToByteArray(format);
     }

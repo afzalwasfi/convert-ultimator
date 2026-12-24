@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Writes clean HTML that is also valid XHTML, so e-books can use the same words.</summary>
 /// <param name="picture">Where a picture is, or null to put it inside the page.</param>

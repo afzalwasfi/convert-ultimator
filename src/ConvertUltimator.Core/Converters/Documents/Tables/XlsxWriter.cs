@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Tables;
 
 /// <summary>Writes rows of text as an Excel workbook. Clear numbers and dates become real ones; anything that would lose something, such as 00123, stays text.</summary>
 internal static class XlsxWriter
@@ -233,7 +233,7 @@ internal static class XlsxWriter
             return (text == "TRUE" ? "1" : "0", 0, "b");
         }
 
-        var clean = Text.DocumentText.Clean(text).ReplaceLineEndings("\n");
+        var clean = TextFiles.DocumentText.Clean(text).ReplaceLineEndings("\n");
         return (clean, clean.Contains('\n') ? WrapStyle : DelimitedText.IsRisky(text) || char.IsAsciiDigit(text[0]) || text[0] is '-' or '+' ? TextStyle : 0, "inlineStr");
     }
 

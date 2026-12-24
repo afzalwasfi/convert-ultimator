@@ -1,8 +1,8 @@
 using System.Collections.Frozen;
 using System.Text;
 using System.Xml;
-using ConvertUltimator.Core.Converters.Documents.Sheets;
-using ConvertUltimator.Core.Converters.Documents.Text;
+using ConvertUltimator.Core.Converters.Documents.Tables;
+using ConvertUltimator.Core.Converters.Documents.TextFiles;
 using ConvertUltimator.Core.Formats;
 
 namespace ConvertUltimator.Core.Converters.Documents;

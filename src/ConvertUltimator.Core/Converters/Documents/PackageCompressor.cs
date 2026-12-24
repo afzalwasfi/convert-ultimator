@@ -32,6 +32,7 @@ internal static class PackageCompressor
             throw new ConversionException(PasswordCheck.Message);
         }
 
+        Images.MagickSetup.Ensure();
         using var source = new ZipGuard(input);
 
         // Changing one byte would break a signature.
@@ -85,7 +86,7 @@ internal static class PackageCompressor
     /// <returns>Null to keep the picture as it is.</returns>
     private static byte[]? Shrink(byte[] bytes, Effort effort, bool clean)
     {
-        if (Text.Pictures.Format(bytes) is not (MagickFormat.Jpeg or MagickFormat.Png) || Text.Pictures.Format(bytes) is not { } format)
+        if (TextFiles.Pictures.Format(bytes) is not (MagickFormat.Jpeg or MagickFormat.Png) || TextFiles.Pictures.Format(bytes) is not { } format)
         {
             return null;
         }

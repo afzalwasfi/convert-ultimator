@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Tables;
 
 /// <summary>Comma, semicolon, tab and pipe separated text.</summary>
 internal static class DelimitedText

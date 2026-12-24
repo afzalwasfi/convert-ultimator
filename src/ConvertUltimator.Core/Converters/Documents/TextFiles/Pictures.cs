@@ -1,10 +1,13 @@
 using ImageMagick;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Recognises pictures by their first bytes; what a file says about them is not trusted.</summary>
 internal static class Pictures
 {
+    // Every use of the picture library in documents starts by asking this class what a picture is.
+    static Pictures() => Images.MagickSetup.Ensure();
+
     private const int MostBytes = 64 << 20;
     private const long MostPixels = 200_000_000;
 

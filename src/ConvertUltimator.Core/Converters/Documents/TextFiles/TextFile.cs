@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Reads text of unknown encoding: a mark at the start, then UTF-8 if it is valid, then what the PC's older programs use.</summary>
 internal static partial class TextFile

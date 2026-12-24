@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Reads an e-book as one long document, in reading order, with the links between its chapters kept.</summary>
 internal static class EpubReader

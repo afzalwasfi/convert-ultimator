@@ -1,6 +1,6 @@
-using ConvertUltimator.Core.Converters.Documents.Text;
+using ConvertUltimator.Core.Converters.Documents.TextFiles;
 
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Tables;
 
 internal static class SheetPages
 {
@@ -20,7 +20,7 @@ internal static class SheetPages
         {
             if (sheets.Count > 1)
             {
-                blocks.Add(new Heading(2, [new Text.Run(sheet.Name)]));
+                blocks.Add(new Heading(2, [new TextFiles.Run(sheet.Name)]));
             }
 
             var rows = new List<IReadOnlyList<Cell>>();
@@ -43,6 +43,6 @@ internal static class SheetPages
     {
         var lines = text.ReplaceLineEndings("\n").Split('\n');
         var number = !header && double.TryParse(text.TrimEnd('%'), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _);
-        return new Cell(text.Length == 0 ? [] : [new Paragraph([.. lines.SelectMany((l, i) => i == 0 ? new Inline[] { new Text.Run(l) } : [new Break(), new Text.Run(l)])])], header, Align: number ? Align.Right : Align.None);
+        return new Cell(text.Length == 0 ? [] : [new Paragraph([.. lines.SelectMany((l, i) => i == 0 ? new Inline[] { new TextFiles.Run(l) } : [new Break(), new TextFiles.Run(l)])])], header, Align: number ? Align.Right : Align.None);
     }
 }

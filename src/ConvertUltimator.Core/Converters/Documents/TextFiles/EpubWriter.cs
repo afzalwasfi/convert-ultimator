@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>Writes an EPUB 3 e-book: a chapter for each main heading, a contents page, and the older contents file for older readers.</summary>
 internal static class EpubWriter

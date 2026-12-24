@@ -25,7 +25,7 @@ public sealed class OfficeRuns : IAsyncDisposable
 {
     public const string Missing = "LibreOffice is not installed. Set CU_TEST_SOFFICE to the full path of soffice.";
 
-    private static readonly string[] Pictures = ["jpg", "png", "webp", "tiff", "bmp", "gif", "avif"];
+    private static readonly string[] Pictures = ["jpg", "png", "webp", "tiff"];
 
     /// <summary>Everything the converter should offer, written down apart from it so that nothing goes missing unnoticed.</summary>
     public static readonly IReadOnlyList<(string From, string To)> Pairs =
@@ -166,10 +166,11 @@ public sealed class LibreOfficeTests(OfficeRuns runs) : IClassFixture<OfficeRuns
         {
             Assert.Equal(kind == FormatGroup.Presentation ? 2 : 1, kind == FormatGroup.Presentation ? made.Outputs.Count : Math.Min(1, made.Outputs.Count));
             using var picture = new MagickImage(made.Outputs[0]);
-            Assert.Equal(FileFormats.Get(to).Id, picture.Format switch { MagickFormat.Jpeg => "jpg", MagickFormat.Bmp3 => "bmp", var f => f.ToString().ToLowerInvariant() });
+            Assert.Equal(FileFormats.Get(to).Id, picture.Format switch { MagickFormat.Jpeg => "jpg", var f => f.ToString().ToLowerInvariant() });
             if (kind == FormatGroup.Presentation)
             {
-                Assert.Equal((1920u, 1080u), (picture.Width, picture.Height));
+                // 13.33 inches wide in PowerPoint, 11 in the OpenDocument sample.
+                Assert.Equal(from == "odp" ? (1654u, 930u) : (2000u, 1125u), (picture.Width, picture.Height));
                 using var pixels = picture.GetPixels();
                 var blue = pixels.GetPixel(20, 1000).ToColor()!;
                 Assert.True(blue.B > 150 && blue.R < 80, blue.ToString());
@@ -206,7 +207,7 @@ public sealed class LibreOfficeTests(OfficeRuns runs) : IClassFixture<OfficeRuns
     public void Offers_exactly_the_pairs_that_are_tested()
     {
         var converter = new LibreOfficeConverter(new ProcessRunner(), NullAppLog.Instance, () => null);
-        string[] pictures = ["jpg", "png", "webp", "tiff", "bmp", "gif", "avif"];
+        string[] pictures = ["jpg", "png", "webp", "tiff"];
         var offered = from f in FileFormats.All from t in FileFormats.All where converter.Score(f, t, new ConvertOptions()) > 0 select (f.Id, t.Id);
         Assert.Equal(OfficeRuns.Pairs.Where(p => !pictures.Contains(p.To)).Order(), offered.Where(p => !pictures.Contains(p.Item2)).Order());
         Assert.Equal(11 * pictures.Length, offered.Count(p => pictures.Contains(p.Item2)));
@@ -301,7 +302,7 @@ public sealed class LibreOfficeTests(OfficeRuns runs) : IClassFixture<OfficeRuns
             Assert.Contains("hello", (await Words(output)).Text, StringComparison.Ordinal);
 
             // The picture is red; LibreOffice's own replacement isn't.
-            var shot = PagePictures.Draw(output, FileFormats.Get("png"), Directory.CreateDirectory(Path.Combine(folder, Guid.NewGuid().ToString("N"))).FullName, false, new ConvertOptions(), new Progress<double>(), Ct)[0];
+var shot = (await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), output, "png", folder)).Outputs[0];
             using var picture = SKBitmap.Decode(shot);
             Assert.DoesNotContain(picture.Pixels, p => p.Red > 180 && p.Green < 90 && p.Blue < 90);
         }

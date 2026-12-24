@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 /// <summary>How an e-book's chapters find each other's pictures, style sheets and places.</summary>
 internal sealed record HtmlSources(Func<string, string?> Sheet, Func<string, byte[]?> Picture, Func<string, string?> Link, Func<string, string> Id);

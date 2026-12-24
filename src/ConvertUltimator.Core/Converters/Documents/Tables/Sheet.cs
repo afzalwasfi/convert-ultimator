@@ -1,4 +1,4 @@
-namespace ConvertUltimator.Core.Converters.Documents.Sheets;
+namespace ConvertUltimator.Core.Converters.Documents.Tables;
 
 /// <summary>One page of a workbook as text, the way it is shown.</summary>
 /// <param name="Guarded">Cells holding words, not numbers or dates, whose first character could make a spreadsheet run them.</param>

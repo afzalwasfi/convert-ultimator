@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace ConvertUltimator.Core.Converters.Documents.Text;
+namespace ConvertUltimator.Core.Converters.Documents.TextFiles;
 
 internal static class PlainText
 {
