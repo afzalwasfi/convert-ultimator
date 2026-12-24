@@ -1,3 +1,4 @@
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Layout;
@@ -139,7 +140,8 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         var gap = Before(paragraph, previous);
         if (gap > 0)
         {
-            strips.Add(Strip.Space(gap));
+            var joined = previous is null ? null : new ParagraphFrame(previous, null, paragraph, width);
+            strips.Add(joined is { JoinsBelow: true } ? new Strip(gap, (page, x, top) => joined.Draw(page, x, top, gap, first: false, last: false), Room: true) : Strip.Space(gap));
             y += gap;
         }
 
@@ -205,7 +207,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         var after = After(paragraph, next);
         if (after > 0)
         {
-            strips.Add(Strip.Space(after));
+            strips.Add(frame.JoinsBelow ? new Strip(after, (page, x, top) => frame.Draw(page, x, top, after, first: false, last: false), Room: true) : Strip.Space(after));
         }
     }
 
@@ -430,9 +432,10 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 page.Save(SKMatrix.CreateRotationDegrees(piece.Turn, area.MidX, area.MidY));
             }
 
-            if (piece.Preset is { } preset)
+            var isForm = piece.Preset is not null || piece.Drawn is not null;
+            if (isForm)
             {
-                SimpleShape.Draw(page, area, preset, piece.Fill, piece.Line, piece.FlipX, piece.FlipY);
+                DrawForm(page, area, piece);
             }
             else if (piece.Fill is { } fill)
             {
@@ -445,7 +448,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 DrawPicture(page, picture, area);
             }
 
-            if (piece.Line is { Width: > 0 } line && piece.Preset is null)
+            if (piece.Line is { Width: > 0 } line && !isForm)
             {
                 ParagraphFrame.Box(page, area, Edges.All(line));
             }
@@ -463,6 +466,14 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 page.Restore();
             }
         });
+    }
+
+    private static void DrawForm(DrawnPage page, SKRect area, FloatPiece piece)
+    {
+        var line = piece.Line is { Width: > 0 } edge
+            ? new Pen(edge.Width, edge.Color) { Dashes = edge.Kind switch { EdgeKind.Dotted => [1, 1.5f], EdgeKind.Dashed => [4, 3], _ => [] } }
+            : null;
+        ShapePainter.Draw(page, area, (Outline?)piece.Drawn ?? new PresetOutline(piece.Preset!, piece.Adjust), piece.Fill is { } fill ? new SolidPaint(fill) : null, line, null, 0, piece.FlipX, piece.FlipY);
     }
 
     public static SKRect Around(SKRect area, SKRect away) => new(area.Left - away.Left, area.Top - away.Top, area.Right + away.Right, area.Bottom + away.Bottom);
@@ -506,12 +517,16 @@ internal sealed class ParagraphFrame
         _joinsBelow = Same(paragraph, next);
         Above = _joinsAbove ? 0 : Room(paragraph.Border?.Top);
         Below = _joinsBelow ? 0 : Room(paragraph.Border?.Bottom);
+        JoinsBelow = _joinsBelow && paragraph.Border is not null;
     }
 
     /// <summary>Extra height for the line above and its distance.</summary>
     public float Above { get; }
 
     public float Below { get; }
+
+    /// <summary>The frame goes on in the next paragraph, and so over the room between them.</summary>
+    public bool JoinsBelow { get; }
 
     public void Draw(DrawnPage page, float x, float y, float height, bool first, bool last)
     {

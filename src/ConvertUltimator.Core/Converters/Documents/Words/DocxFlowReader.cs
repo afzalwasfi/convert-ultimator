@@ -31,6 +31,8 @@ internal sealed partial class DocxFlowReader
     /// <summary>How wide the text is here: a column, or a cell.</summary>
     private float _room;
 
+    private int _column;
+
     private DocxFlowReader(ZipGuard zip, CancellationToken ct)
     {
         _zip = zip;
@@ -148,8 +150,21 @@ internal sealed partial class DocxFlowReader
 
     private float Tab() => WordXml.Twips(_settings.Val("defaultTabStop")) is { } tab and > 1 ? tab : 36;
 
-    private static float ColumnWidth(Section section) =>
-        section.Columns.Count > 0 ? section.Columns[0].Width : Math.Max(20, section.PageWidth - section.Left - section.Right);
+    private float ColumnWidth(Section section)
+    {
+        _column = 0;
+        return section.Columns.Count > 0 ? section.Columns[0].Width : Math.Max(20, section.PageWidth - section.Left - section.Right);
+    }
+
+    /// <summary>Columns can have different widths, and sizes in percent count from the one the text is in.</summary>
+    private void NextColumn(bool page)
+    {
+        if (_page.Columns.Count > 1)
+        {
+            _column = page ? 0 : (_column + 1) % _page.Columns.Count;
+            _room = _page.Columns[_column].Width;
+        }
+    }
 
     // Sections, headers and footers.
 
