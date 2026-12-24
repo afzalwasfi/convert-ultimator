@@ -136,7 +136,7 @@ internal sealed class OdpShapes
             _ => null,
         };
         var box = Graphic(shape.Fill, shape.Line, shape.Shadow, Box(shape.Text, holder is not null, shape.Place.Height));
-        var way = shape.Text is null ? null : Out.E("style:paragraph-properties", Out.At("style:writing-mode", ((shape.Text.Turn % 360) + 360) % 360 == 90 ? "tb-rl" : "lr-tb"));
+        var way = shape.Text is null ? null : Out.E("style:paragraph-properties", Out.At("style:writing-mode", ((shape.Text.Turn % 360) + 360) % 360 == 90 ? "tb-rl" : "lr-tb"), Spacing(shape.Text));
         var text = _texts.Write(shape.Text, _shared || shape.Role == SlideRole.Number ? _number : null, _shared ? "<number>" : null);
         if (holder is not null)
         {
@@ -149,6 +149,9 @@ internal sealed class OdpShapes
         return Out.E("draw:custom-shape", Name(shape), Out.At("draw:style-name", _styles.Style("graphic", "gr", box, way)), Layer(), Place(shape.Place, shape.FlipX ^ shape.FlipY ? -shape.Turn : shape.Turn),
             About(shape, shape.Alt), text, Geometry(shape, form));
     }
+
+    /// <summary>LibreOffice only takes this from a shape or a cell, not from its paragraphs.</summary>
+    private static XAttribute? Spacing(SlideText? text) => Out.At("style:font-independent-line-spacing", text?.Paragraphs.Any(p => p.Setting.LetterHeight is not null) == true ? "true" : "false");
 
     private static object?[] Box(SlideText? text, bool framed, float height)
     {
@@ -170,7 +173,8 @@ internal sealed class OdpShapes
         ];
     }
 
-    private const float Fine = 100;
+    /// <summary>Forms count in hundredths of a millimetre, as LibreOffice does not scale where their text goes.</summary>
+    private const float Fine = 2540 / 72f;
 
     private static XElement Geometry(SlideShape shape, Form form)
     {
@@ -313,7 +317,7 @@ internal sealed class OdpShapes
         var look = _styles.Style("table-cell", "ce",
             new XElement(Odf.Name("loext:graphic-properties"), _paints.Fill(cell.Fill), Out.At("draw:textarea-vertical-align", text.At switch { Layout.Side.Center => "middle", Layout.Side.Right => "bottom", _ => "top" }),
                 Out.At("fo:padding-left", Out.Points(text.Padding.Left)), Out.At("fo:padding-top", Out.Points(text.Padding.Top)), Out.At("fo:padding-right", Out.Points(text.Padding.Right)), Out.At("fo:padding-bottom", Out.Points(text.Padding.Bottom))),
-            Out.E("style:paragraph-properties", Out.At("fo:border-left", Side(cell.Border.Left)), Out.At("fo:border-right", Side(cell.Border.Right)), Out.At("fo:border-top", Side(cell.Border.Top)), Out.At("fo:border-bottom", Side(cell.Border.Bottom))));
+            Out.E("style:paragraph-properties", Out.At("fo:border-left", Side(cell.Border.Left)), Out.At("fo:border-right", Side(cell.Border.Right)), Out.At("fo:border-top", Side(cell.Border.Top)), Out.At("fo:border-bottom", Side(cell.Border.Bottom)), Spacing(cell.Text)));
         return Out.E("table:table-cell", Out.At("table:style-name", look), wide > 1 ? Out.At("table:number-columns-spanned", Out.Number(wide)) : null, high > 1 ? Out.At("table:number-rows-spanned", Out.Number(high)) : null, _texts.Write(cell.Text));
     }
 }
