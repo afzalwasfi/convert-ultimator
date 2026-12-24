@@ -186,7 +186,7 @@ internal sealed class SheetSizes
     }
 
     /// <summary>Long words run over the empty cells behind them, which then belong to what is printed.</summary>
-    private int Spill(SheetRow row, in SheetCell cell)
+    public int Spill(SheetRow row, in SheetCell cell)
     {
         var style = _book.StyleAt(cell.Style);
         if (cell.Kind != CellKind.Text || style.Wrap || style.Turn != 0 || style.Stacked || style.Shrink || style.Across is not (Across.General or Across.Left) || cell.Text.Length < 4

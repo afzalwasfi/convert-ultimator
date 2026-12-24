@@ -366,6 +366,9 @@ internal abstract record SheetItem(Anchor Anchor)
 {
     public float Turn { get; init; }
 
+    /// <summary>Items with a higher number lie on top.</summary>
+    public int Layer { get; init; }
+
     public abstract void Draw(DrawnPage page, SKRect area);
 
     public void DrawTurned(DrawnPage page, SKRect area)
