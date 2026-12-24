@@ -82,7 +82,7 @@ internal sealed partial class OdtFlowWriter
         if (stored is not null && !isForm && piece.Blocks.Count == 0)
         {
             var crop = piece.Shape is null ? piece.Picture!.Crop : default;
-            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill} draw:stroke=\"none\"{Border(piece.Line)} fo:padding=\"0pt\"{Clip(crop, stored)}/>");
+            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{Stroke(piece.Line)}{Border(piece.Line)} fo:padding=\"0pt\"{Clip(crop, stored)}/>");
             _out.Append($"<draw:frame{anchor} draw:z-index=\"{number}\" draw:style-name=\"{look}\" draw:name=\"Picture{number}\"{place}><draw:image xlink:href=\"{Store(stored)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>{alt}</draw:frame>");
             return;
         }
@@ -93,7 +93,7 @@ internal sealed partial class OdtFlowWriter
         if (!isForm && anchor.Length > 0 && piece.Blocks.Count > 0)
         {
             var back = piece.Fill is { } shade ? $" fo:background-color=\"#{shade.Red:x2}{shade.Green:x2}{shade.Blue:x2}\"" : " fo:background-color=\"transparent\"";
-            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{back} draw:stroke=\"none\"{Border(piece.Line)}{padding} draw:textarea-vertical-align=\"{at}\"/>");
+            var look = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{back}{Stroke(piece.Line)}{Border(piece.Line)}{padding} draw:textarea-vertical-align=\"{at}\"/>");
             if (piece.Grows)
             {
                 place = place.Replace($" svg:height=\"{Length(piece.Height)}\"", string.Empty, StringComparison.Ordinal);
@@ -108,9 +108,7 @@ internal sealed partial class OdtFlowWriter
             return;
         }
 
-        var stroke = piece.Line is { Width: > 0 } line
-            ? $" draw:stroke=\"{(line.Kind is EdgeKind.Dashed or EdgeKind.Dotted ? "dash" : "solid")}\" svg:stroke-width=\"{Length(line.Width)}\" svg:stroke-color=\"#{line.Color.Red:x2}{line.Color.Green:x2}{line.Color.Blue:x2}\""
-            : " draw:stroke=\"none\"";
+        var stroke = Stroke(piece.Line);
         var shape = _looks.Pool.Name("Shape", "graphic", null, string.Empty, $"<style:graphic-properties{around}{fill}{stroke}{padding} draw:textarea-vertical-align=\"{at}\" draw:textarea-horizontal-align=\"justify\" draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\" fo:wrap-option=\"wrap\"/>");
         if (piece.Preset is "line" or "straightConnector1" && piece.Turn % 360 == 0)
         {
@@ -147,6 +145,9 @@ internal sealed partial class OdtFlowWriter
         var middle = new SKPoint((halfWidth * MathF.Cos(angle)) - (halfHeight * MathF.Sin(angle)), (halfWidth * MathF.Sin(angle)) + (halfHeight * MathF.Cos(angle)));
         return size + string.Create(CultureInfo.InvariantCulture, $" draw:transform=\"rotate ({-angle:0.######}) translate ({Length(x + halfWidth - middle.X)} {Length(y + halfHeight - middle.Y)})\"");
     }
+
+    /// <summary>Frames need it too: without it LibreOffice draws a blue line of its own around them, whatever their border is.</summary>
+    private static string Stroke(Edge? line) => line is not { Width: > 0 } ? " draw:stroke=\"none\"" : $" draw:stroke=\"{(line.Kind is EdgeKind.Dashed or EdgeKind.Dotted ? "dash" : "solid")}\" svg:stroke-width=\"{Length(line.Width)}\" svg:stroke-color=\"#{line.Color.Red:x2}{line.Color.Green:x2}{line.Color.Blue:x2}\"";
 
     private static string Border(Edge? line) => line is not { Width: > 0 } ? " fo:border=\"none\"" : $" fo:border=\"{Length(line.Width)} {line.Kind switch { EdgeKind.Dotted => "dotted", EdgeKind.Dashed => "dashed", EdgeKind.Double => "double", _ => "solid" }} #{line.Color.Red:x2}{line.Color.Green:x2}{line.Color.Blue:x2}\"";
 

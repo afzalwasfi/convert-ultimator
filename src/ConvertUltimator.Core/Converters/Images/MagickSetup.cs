@@ -66,18 +66,24 @@ public static class MagickSetup
         // Counts for each picture. A little after ImageConverter has given up on it, so that a thread left behind ends as well.
         ResourceLimits.Time = (ulong)(ImageConverter.LongestPicture + TimeSpan.FromMinutes(1)).TotalSeconds;
 
-        try
+        // The list of outside programs is read apart from the other rules, so one format of each sort is tried.
+        return IsShut(MagickFormat.Mvg) && IsShut(MagickFormat.Ps);
+
+        static bool IsShut(MagickFormat format)
         {
-            using var probe = new MagickImage("viewbox 0 0 1 1"u8.ToArray(), new MagickReadSettings { Format = MagickFormat.Mvg });
-            return false;
-        }
-        catch (MagickPolicyErrorException)
-        {
-            return true;
-        }
-        catch (MagickException)
-        {
-            return false;
+            try
+            {
+                using var probe = new MagickImage("viewbox 0 0 1 1"u8.ToArray(), new MagickReadSettings { Format = format });
+                return false;
+            }
+            catch (MagickPolicyErrorException)
+            {
+                return true;
+            }
+            catch (MagickException)
+            {
+                return false;
+            }
         }
 
         void WriteTo(string place)

@@ -1110,7 +1110,9 @@ internal sealed partial class OdsBookWriter
         Start(xml, "style:page-layout-properties");
         Set(xml, "fo:page-width", Points(across));
         Set(xml, "fo:page-height", Points(along));
-        Set(xml, "style:print-orientation", wide ? "landscape" : "portrait");
+
+        // Left out when nobody chose it, so that printing may still turn the page.
+        Set(xml, "style:print-orientation", wide ? "landscape" : print.DirectionKnown ? "portrait" : null);
         Set(xml, "fo:margin-left", Points(print.Left));
         Set(xml, "fo:margin-right", Points(print.Right));
 

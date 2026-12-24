@@ -40,6 +40,9 @@ internal sealed class XlsSheet(BiffStream file, Workbook book, WorkSheet sheet, 
 
     public List<XlsObject> Objects { get; } = [];
 
+    /// <summary>The sheet is one chart, without cells.</summary>
+    public bool IsChart { get; private set; }
+
     public void Read(BiffRecord start)
     {
         var count = 0;
@@ -100,7 +103,7 @@ internal sealed class XlsSheet(BiffStream file, Workbook book, WorkSheet sheet, 
             }
         }
 
-        Objects.Add(new XlsObject(5) { Chart = start });
+        IsChart = true;
     }
 
     private BiffRecord? Past(BiffRecord start)

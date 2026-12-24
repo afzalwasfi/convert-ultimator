@@ -148,6 +148,7 @@ internal static class PdfPictures
     {
         if (to.Id == "tiff")
         {
+            Images.MagickSetup.Ensure();
             using var image = new MagickImage();
             var info = bitmap.Info.WithColorType(SKColorType.Rgba8888);
             using var rgba = bitmap.ColorType == SKColorType.Rgba8888 ? null : bitmap.Copy(SKColorType.Rgba8888);

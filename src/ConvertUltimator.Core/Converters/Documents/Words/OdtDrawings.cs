@@ -293,6 +293,7 @@ internal sealed partial class OdtFlowReader
     {
         try
         {
+            Images.MagickSetup.Ensure();
             var info = new ImageMagick.MagickImageInfo(bytes, new ImageMagick.MagickReadSettings { Format = TextFiles.Pictures.Format(bytes) ?? ImageMagick.MagickFormat.Png });
             var density = info.Density;
             var unit = density?.Units == ImageMagick.DensityUnit.PixelsPerCentimeter ? 2.54f : 1;

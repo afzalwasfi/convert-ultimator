@@ -53,6 +53,17 @@ grep -q "First paragraph with bold text" "$work/out/note.txt" && echo "ok: text 
 run convert "$work/out/note.pdf" --to docx --out "$work/again"
 test -s "$work/again/note.docx" && echo "ok: pdf to docx"
 
+echo "== office files, by the app alone"
+if command -v soffice libreoffice; then echo "FAILED: LibreOffice is installed, so this proves nothing"; exit 1; fi
+samples="$(dirname "$0")/../ConvertUltimator.Tests/Fixtures/Office"
+says() { run convert "$1" --to txt --out "$2"; grep -q "$3" "$2/$(basename "${1%.*}").txt" || { echo "FAILED: $1 does not say '$3'"; exit 1; }; echo "ok: $(basename "$1") says '$3'"; }
+for pair in "doc docx Quarterly" "doc odt Quarterly" "doc rtf Quarterly" "xls xlsx Apples" "xls ods Apples" "ppt pptx Opening" "ppt odp Opening"; do
+    read -r from to word <<< "$pair"
+    run convert "$samples/sample.$from" --to "$to" --out "$work/office/$from"
+    run convert "$work/office/$from/sample.$to" --to pdf --out "$work/office/$from-$to"
+    says "$work/office/$from-$to/sample.pdf" "$work/office/$from-$to/text" "$word"
+done
+
 echo "== smaller"
 run compress "$in/photo.jpg" --out "$work/small"
 [ "$(stat -c %s "$work/small/photo.jpg")" -lt "$(stat -c %s "$in/photo.jpg")" ] && echo "ok: smaller"

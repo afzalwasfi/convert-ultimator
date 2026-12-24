@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using ConvertUltimator.Core;
 using ConvertUltimator.Core.Engine;
+using ConvertUltimator.Core.Converters.Images;
 using ConvertUltimator.Core.Formats;
 using ImageMagick;
 using SkiaSharp;
@@ -134,6 +135,7 @@ public sealed class Thumbnails : IDisposable
 
         if (pixels == 0 && format.Id is ("heic" or "avif" or "tiff" or "jxl" or "tga"))
         {
+            MagickSetup.Ensure();
             stream.Position = 0;
             var info = new MagickImageInfo(stream, new MagickReadSettings { Format = Kind(format) });
             pixels = (long)info.Width * info.Height;
@@ -160,6 +162,7 @@ public sealed class Thumbnails : IDisposable
             catch (Exception ex) when (ex is not (OutOfMemoryException or IOException) && file.Format.Id is "heic" or "avif" or "tiff" or "jxl" or "tga")
             {
                 // The drawing library of the window doesn't know these.
+                MagickSetup.Ensure();
                 stream.Position = 0;
                 using var picture = new MagickImage(stream, Kind(file.Format));
                 picture.AutoOrient();

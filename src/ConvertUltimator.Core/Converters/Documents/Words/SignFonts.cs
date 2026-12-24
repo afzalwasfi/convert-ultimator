@@ -6,12 +6,6 @@ namespace ConvertUltimator.Core.Converters.Documents.Words;
 /// <summary>Letters of fonts that show signs in place of letters, as the Unicode signs they look like.</summary>
 internal static class SignFonts
 {
-    // The first page of this font became a block of Unicode, except for signs that Unicode already had.
-    private static readonly FrozenDictionary<int, string> Dingbats = Map(
-        (0x21, "✁ ✂ ✃ ✄ ☎ ✆ ✇ ✈ ✉ ☛ ☞ ✌ ✍ ✎ ✏ ✐ ✑ ✒ ✓ ✔ ✕ ✖ ✗ ✘ ✙ ✚ ✛ ✜ ✝ ✞ ✟ ✠ ✡ ✢ ✣ ✤ ✥ ✦ ✧ ★ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ✱ ✲ ✳ ✴ ✵ ✶ ✷ ✸ ✹ ✺ ✻ ✼ ✽ ✾ ✿ ❀ ❁ ❂ ❃ ❄ ❅ ❆ ❇ ❈ ❉ ❊ ❋ ● ❍ ■ ❏ ❐ ❑ ❒ ▲ ▼ ◆ ❖ ◗ ❘ ❙ ❚ ❛ ❜ ❝ ❞"),
-        (0xA1, "❡ ❢ ❣ ❤ ❥ ❦ ❧ ♣ ♦ ♥ ♠ ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ❶ ❷ ❸ ❹ ❺ ❻ ❼ ❽ ❾ ❿ ➀ ➁ ➂ ➃ ➄ ➅ ➆ ➇ ➈ ➉ ➊ ➋ ➌ ➍ ➎ ➏ ➐ ➑ ➒ ➓ ➔ → ↔ ↕ ➘ ➙ ➚ ➛ ➜ ➝ ➞ ➟ ➠ ➡ ➢ ➣ ➤ ➥ ➦ ➧ ➨ ➩ ➪ ➫ ➬ ➭ ➮ ➯"),
-        (0xF1, "➱ ➲ ➳ ➴ ➵ ➶ ➷ ➸ ➹ ➺ ➻ ➼ ➽ ➾"));
-
     private static readonly FrozenDictionary<string, FrozenDictionary<int, string>> Fonts = new Dictionary<string, FrozenDictionary<int, string>>
     {
         ["Symbol"] = Map(
@@ -29,15 +23,17 @@ internal static class SignFonts
             (0x95, "· • ● ● ○ ○ ◉ ◎ ▪ ■ ■ ■ ■ □ □ □")),
         ["Wingdings 3"] = Map(
             (0x70, "▲ ▼ △ ▽ ◀ ▶ ◁ ▷")),
-        ["Monotype Sorts"] = Dingbats,
-        ["Zapf Dingbats"] = Dingbats,
-        ["ZapfDingbats"] = Dingbats,
-        ["ITC Zapf Dingbats"] = Dingbats,
         ["Webdings"] = Map(
             (0x33, "◀ ▶ ▲ ▼ ⏪ ⏩ ⏮ ⏭ ⏸ ⏹ ⏺"),
             (0x61, "✔ 🚲 □ 🛡 📦 🚒 ■ 🚑 ℹ ✈ 🛰"),
             (0x6E, "● 🚢 🚓 ↻ ✖ ❓ 🚆 🚇 🚍 ⚑ ⃠ ⛔")),
+        ["Monotype Sorts"] = Dingbats,
+        ["Zapf Dingbats"] = Dingbats,
+        ["ZapfDingbats"] = Dingbats,
+        ["ITC Zapf Dingbats"] = Dingbats,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private static FrozenDictionary<int, string> Dingbats => Enumerable.Range(0x21, 0xDE).Where(c => Old.SymbolLetters.Dingbat(c) is not null).ToFrozenDictionary(c => c, c => Old.SymbolLetters.Dingbat(c)!.Value.ToString());
 
     public static bool Is(string? font) => font is not null && Fonts.ContainsKey(font);
 

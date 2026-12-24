@@ -159,7 +159,7 @@ internal sealed class OdpPaints(StyleShelf common, SlideMedia media)
         return
         [
             Out.At("draw:stroke", pen.Dashes.Count > 1 ? "dash" : "solid"),
-            pen.Dashes.Count > 1 ? Out.At("draw:stroke-dash", Dash(pen.Dashes)) : null,
+            pen.Dashes.Count > 1 ? Out.At("draw:stroke-dash", Dash(pen)) : null,
             Out.At("svg:stroke-width", Out.Points(pen.Width)), Out.At("svg:stroke-color", Out.Color(pen.Color)),
             pen.Color.Alpha == 255 ? null : Out.At("svg:stroke-opacity", Out.Percent(pen.Color.Alpha / 255.0)),
             Out.At("svg:stroke-linecap", pen.Cap switch { SKStrokeCap.Round => "round", SKStrokeCap.Square => "square", _ => "butt" }),
@@ -168,10 +168,11 @@ internal sealed class OdpPaints(StyleShelf common, SlideMedia media)
         ];
     }
 
-    /// <summary>These files know dashes of two lengths with the same gap between all.</summary>
-    private string Dash(IReadOnlyList<float> dashes)
+    /// <summary>These files know dashes of two lengths with the same gap between all, and don't count round and square ends.</summary>
+    private string Dash(Pen pen)
     {
-        var parts = dashes.Chunk(2).Where(d => d.Length == 2).ToList();
+        var ends = pen.Cap == SKStrokeCap.Butt ? 0 : 1;
+        var parts = pen.Dashes.Chunk(2).Where(d => d.Length == 2).Select(d => new[] { Math.Max(0.01f, d[0] - ends), d[1] + ends }).ToList();
         var first = parts.TakeWhile(p => p[0] == parts[0][0]).ToList();
         var second = parts.Skip(first.Count).ToList();
         return common.Keep(Out.E("draw:stroke-dash", Out.At("draw:style", "rect"),

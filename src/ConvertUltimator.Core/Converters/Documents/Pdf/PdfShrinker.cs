@@ -290,6 +290,7 @@ internal static class PdfShrinker
         var raw = image.Data.ToArray();
         var filter = FilterOf(files, about);
         int channels;
+        Images.MagickSetup.Ensure();
         using var picture = new MagickImage();
         if (filter == "DCTDecode")
         {

@@ -70,10 +70,11 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
         var opacity = Odf.Percent(Get("svg:stroke-opacity")) ?? (float)(Odf.Number(Get("svg:stroke-opacity")) ?? 1);
         var width = Math.Clamp(Odf.Length(Get("svg:stroke-width")) ?? 0, 0, 1000);
         var color = Faint(Odf.Color(Get("svg:stroke-color")) ?? new SKColor(0x34, 0x65, 0xA4), Math.Clamp(opacity, 0, 1));
+        var cap = Get("svg:stroke-linecap") switch { "round" => SKStrokeCap.Round, "square" => SKStrokeCap.Square, _ => SKStrokeCap.Butt };
         return new Pen(width, color)
         {
-            Dashes = kind == "dash" ? Dashes(styles.Named("stroke-dash", Get("draw:stroke-dash")), width) : [],
-            Cap = Get("svg:stroke-linecap") switch { "round" => SKStrokeCap.Round, "square" => SKStrokeCap.Square, _ => SKStrokeCap.Butt },
+            Dashes = kind == "dash" ? Dashes(styles.Named("stroke-dash", Get("draw:stroke-dash")), width, cap == SKStrokeCap.Butt ? 0 : 1) : [],
+            Cap = cap,
             Join = Get("draw:stroke-linejoin") switch { "miter" => SKStrokeJoin.Miter, "bevel" => SKStrokeJoin.Bevel, _ => SKStrokeJoin.Round },
             Start = Head("start"),
             End = Head("end"),
@@ -120,7 +121,8 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
     private static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Lengths are given outright, or as parts of the line's width.</summary>
-    private static List<float> Dashes(XElement? dash, float width)
+    /// <param name="ends">What round or square ends add to each dash. These files don't count them.</param>
+    private static List<float> Dashes(XElement? dash, float width, float ends)
     {
         if (dash is null)
         {
@@ -129,12 +131,12 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
 
         var unit = Math.Max(width, 0.25f);
         float Of(string? text, float usual) => Odf.Percent(text) ?? (Odf.Length(text) is { } length ? length / unit : usual);
-        var gap = Math.Clamp(Of(dash.Get("draw:distance"), 1), 0.1f, 1000);
+        var gap = Math.Clamp(Of(dash.Get("draw:distance"), 1), 0.1f, 1000) - ends;
         var all = new List<float>();
         foreach (var kind in new[] { "draw:dots1", "draw:dots2" })
         {
             // Dots without a length are as long as the line is wide.
-            var length = Math.Clamp(Of(dash.Get(kind + "-length"), 1), 0.1f, 1000);
+            var length = Math.Clamp(Of(dash.Get(kind + "-length"), 1), 0.01f, 1000) + ends;
             for (var i = 0; i < Math.Clamp(Odf.Number(dash.Get(kind)) ?? 0, 0, 10); i++)
             {
                 all.AddRange([length, gap]);
