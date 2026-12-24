@@ -40,7 +40,8 @@ internal sealed class RtfWriterLooks
 
         // The font that a program without any idea of styles starts with is that of the text.
         var most = groups["Normal"].Count > 0 ? groups["Normal"] : groups.Values.MaxBy(g => g.Sum(p => p.Pieces.OfType<TextPiece>().Sum(t => t.Text.Length)))!;
-        Font(most.Count > 0 ? Common(most).Font : FontBook.Default);
+        most = most.Count > 0 ? most : [new FlowParagraph([])];
+        Font(Common(most).Font);
         _usualLetters = Letters(Look.Default with { Size = 12 }, usual: true);
         foreach (var (name, group) in groups)
         {

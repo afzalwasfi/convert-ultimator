@@ -138,12 +138,12 @@ internal sealed class DocDrawings
         if (_file.IsOld || kind is not (0x64 or 0x66))
         {
             // Before Word 97 the drawing follows as it is.
-            var old = all[head..].ToArray();
+            var old = all.Part(head, all.Length).ToArray();
             var crop = wide > 0 && high > 0 ? new SKRect(Cut(all.I16(0x24), wide), Cut(all.I16(0x26), high), Cut(all.I16(0x28), wide), Cut(all.I16(0x2A), high)) : default;
             return old.Length > 18 && width > 0 && height > 0 ? new PicturePiece(old, width * (1 - crop.Left - crop.Right), height * (1 - crop.Top - crop.Bottom), "", crop, link) : null;
         }
 
-        var body = all[head..];
+        var body = all.Part(head, all.Length);
         if (kind == 0x66)
         {
             body = body.Part(1 + body.U8(0), body.Length);

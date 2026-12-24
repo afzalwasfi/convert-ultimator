@@ -49,9 +49,15 @@ internal sealed partial class RtfWriter
 
     public static void Write(Flow flow, string path, string title, CancellationToken ct)
     {
+        using var file = File.Create(path);
+        Write(flow, file, title, ct);
+    }
+
+    internal static void Write(Flow flow, Stream to, string title, CancellationToken ct)
+    {
         var writer = new RtfWriter(flow, ct);
         writer.Body();
-        using var file = new StreamWriter(File.Create(path), Encoding.ASCII, 1 << 16);
+        using var file = new StreamWriter(to, Encoding.ASCII, 1 << 16, leaveOpen: true);
         file.Write(writer.Head(title));
         writer.Pour(file);
     }
