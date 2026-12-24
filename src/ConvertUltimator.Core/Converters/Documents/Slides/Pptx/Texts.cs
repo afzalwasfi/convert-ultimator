@@ -19,6 +19,7 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
 {
     private const int MostParagraphs = 20_000;
     private const float DefaultSize = 18;
+    private const float LetterHeight = 1.2f;
 
     private readonly Theme _theme = paints.Theme;
 
@@ -125,6 +126,7 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
             First = Math.Max(Length("indent"), -left),
             Rule = spacing.Kid("spcPts") is not null ? LineRule.Exact : LineRule.Multiple,
             Line = line,
+            LetterHeight = LetterHeight,
             DefaultTab = Math.Max(1, all.Select(s => s.Element.Points("defTabSz")).FirstOrDefault(v => v is not null) ?? 72),
             Tabs = [.. First("tabLst").Kids("tab").Take(64).Select(t => new TabStop(t.Points("pos") ?? 0, t.Text("algn") switch { "ctr" => TabKind.Center, "r" => TabKind.Right, "dec" => TabKind.Decimal, _ => TabKind.Left }))],
         };
@@ -141,7 +143,7 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
     }
 
     private static float Gap(XElement? spacing, float size) =>
-        spacing.Kid("spcPts").Number("val") is { } points ? Math.Clamp((float)points / 100, 0, 2000) : Math.Clamp((spacing.Kid("spcPct").Part("val") ?? 0) * size * 1.2f, 0, 2000);
+        spacing.Kid("spcPts").Number("val") is { } points ? Math.Clamp((float)points / 100, 0, 2000) : Math.Clamp((spacing.Kid("spcPct").Part("val") ?? 0) * size * LetterHeight, 0, 2000);
 
     private ListMark? Mark(List<Source> all, XElement? kind, Look text, int level, bool shown, int[] counters, string?[] kinds)
     {
@@ -200,7 +202,8 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
         var sign = kind.Text("char") is { Length: > 0 } c ? c : "•";
         if (SymbolFonts.IsOne(face))
         {
-            return new ListMark(SymbolFonts.Plain(sign, face), look, 0, level);
+            var (plain, fitted) = SymbolFonts.Bullet(sign, face, look);
+            return new ListMark(plain, fitted, 0, level);
         }
 
         return new ListMark(sign, face is null ? look : look with { Font = face }, 0, level);
