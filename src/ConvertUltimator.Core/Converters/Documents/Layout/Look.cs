@@ -69,6 +69,9 @@ internal sealed record LinePiece(Look Look) : Piece;
 /// <param name="Draw">Gets the top left corner.</param>
 internal sealed record BoxPiece(float Width, float Height, float Below, Action<DrawnPage, float, float> Draw) : Piece;
 
+/// <summary>Nothing to see: remembers a place in the text, such as where a footnote belongs.</summary>
+internal sealed record MarkPiece(object Tag) : Piece;
+
 internal enum TabKind
 {
     Left,
