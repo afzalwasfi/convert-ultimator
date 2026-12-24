@@ -28,7 +28,7 @@ internal sealed record RichText(IReadOnlyList<RichPart> Parts)
 /// <summary>One cell. Small, because a workbook can have millions.</summary>
 /// <param name="Style">A place in <see cref="Workbook.Styles"/>.</param>
 /// <param name="Content">A string or a <see cref="RichText"/>.</param>
-/// <param name="Formula">In the way Excel writes it, without the equals sign.</param>
+/// <param name="Formula">In the way Excel writes it, without the equals sign. In curly brackets when it is worked out as an array.</param>
 internal readonly record struct SheetCell(int Column, int Style, CellKind Kind = CellKind.Empty, double Number = 0, object? Content = null, string? Formula = null)
 {
     public string Text => Content as string ?? (Content as RichText)?.Text ?? string.Empty;
@@ -354,7 +354,13 @@ internal sealed record Rule(RuleKind Kind, IReadOnlyList<CellArea> Areas, int Pr
 }
 
 /// <summary>A table with a style: header, striped rows and so on.</summary>
-internal sealed record StyledTable(CellArea Area, string? Style, bool Header, bool Totals, bool RowStripes, bool ColumnStripes, bool FirstColumn, bool LastColumn);
+internal sealed record StyledTable(CellArea Area, string? Style, bool Header, bool Totals, bool RowStripes, bool ColumnStripes, bool FirstColumn, bool LastColumn)
+{
+    /// <summary>What formulas call it.</summary>
+    public string? Name { get; init; }
+
+    public List<string> Columns { get; init; } = [];
+}
 
 /// <summary>Where something that floats over the cells is.</summary>
 /// <param name="Row">-1 when <paramref name="X"/> and <paramref name="Y"/> count from the top left of the sheet.</param>
@@ -657,6 +663,9 @@ internal sealed class Workbook
 
     /// <summary>The widest digit of the usual font in pixels: Excel counts the width of columns in it.</summary>
     public int Digit { get; set; } = 7;
+
+    /// <summary>The theme as Excel wrote it, for charts that are kept as they were.</summary>
+    public byte[]? Theme { get; set; }
 
     public string? Title { get; set; }
 
