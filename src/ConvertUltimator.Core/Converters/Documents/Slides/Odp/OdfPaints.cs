@@ -88,7 +88,7 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
             }
 
             var marker = styles.Named("marker", name);
-            var wide = Math.Clamp((Odf.Length(Get("draw:marker-" + end + "-width")) ?? (width * 3)) / Math.Max(width, 0.75f), 1.5f, 20);
+            var wide = Math.Clamp((Odf.Length(Get("draw:marker-" + end + "-width")) ?? (width * 3)) / Math.Max(width, ShapePainter.ArrowUnit), 1, 20);
             var view = Odf.Numbers(marker.Get("svg:viewBox"));
             var tall = view is [_, _, > 0, > 0] ? (float)Math.Clamp(view[3] / view[2], 0.3, 3) : 1;
             return new Arrow(ArrowOf(name), wide, wide * tall);
@@ -264,6 +264,8 @@ internal sealed class OdfPaints(ZipGuard zip, OdfStyles styles)
             Tile = true,
             ScaleX = Scale("draw:fill-image-width", picture.Width),
             ScaleY = Scale("draw:fill-image-height", picture.Height),
+            OffsetX = (Odf.Percent(get("draw:fill-image-ref-point-x")) ?? 0) * picture.Width * Scale("draw:fill-image-width", picture.Width),
+            OffsetY = (Odf.Percent(get("draw:fill-image-ref-point-y")) ?? 0) * picture.Height * Scale("draw:fill-image-height", picture.Height),
             AlignX = corner.EndsWith("left", StringComparison.Ordinal) ? 0 : corner.EndsWith("right", StringComparison.Ordinal) ? 1 : 0.5f,
             AlignY = corner.StartsWith("top", StringComparison.Ordinal) ? 0 : corner.StartsWith("bottom", StringComparison.Ordinal) ? 1 : 0.5f,
         };

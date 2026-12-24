@@ -152,6 +152,15 @@ public sealed class LayoutTests : IDisposable
         Assert.Contains("café", string.Concat(pdf.GetPage(1).Letters.Select(l => l.Value)), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Nowhere Gothic Book", "Arial")]
+    [InlineData("Nowhere Book", "Arial")]
+    [InlineData("Century Nowhere Gothic", "Arial")]
+    [InlineData("Nowhere Garamond", "Times New Roman")]
+    [InlineData("Bookman Nowhere", "Times New Roman")]
+    public void A_missing_font_gets_one_of_its_kind(string missing, string kind) =>
+        Assert.Equal(FontBook.Find(kind).FamilyName, FontBook.Find(missing).FamilyName);
+
     [Fact]
     public void Common_office_fonts_have_a_stand_in_everywhere()
     {
