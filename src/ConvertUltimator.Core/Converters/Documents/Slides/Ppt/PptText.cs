@@ -7,7 +7,7 @@ using SkiaSharp;
 namespace ConvertUltimator.Core.Converters.Documents.Slides.Ppt;
 
 /// <summary>What the slide and its file know that text needs.</summary>
-internal sealed record TextFacts(int Number, Func<int, LevelStyles> Styles, Func<uint, SKColor?> Color, Func<int, string?> Font)
+internal sealed record TextFacts(int Number, Func<int, LevelStyles> Styles, Func<uint, SKColor?> Color, Func<int, string?> Font, string Language)
 {
     public string? Date { get; init; }
 
@@ -21,12 +21,16 @@ internal sealed class PptText
 {
     private const int MostParagraphs = 20_000;
 
+    /// <summary>PowerPoint gives a line this much room for each point of its letters, whatever the font.</summary>
+    private const float LetterHeight = 1.2f;
+
     /// <summary>Marks a place in the text where a number or date is put in.</summary>
     private readonly Dictionary<int, (int Kind, int Format)> _fields = [];
     private readonly List<(int From, int To, string Link)> _links = [];
     private readonly List<(int Count, int Level, ParagraphStyle Style)> _paragraphs = [];
     private readonly List<(int Count, LetterStyle Style)> _runs = [];
     private readonly List<ParagraphStyle> _more = [];
+    private readonly List<(int Count, string? Language)> _languages = [];
     private Ruler? _ruler;
 
     /// <summary>0 for a title, 1 for a body, 2 for notes, 4 for other text, 5 to 8 for titles and bodies of other sizes.</summary>
@@ -55,6 +59,9 @@ internal sealed class PptText
                     break;
                 case 0xFA1:
                     text.ReadStyles(view);
+                    break;
+                case 0xFAA:
+                    text.ReadLanguages(view);
                     break;
                 case 0xFA6:
                     text._ruler = Ruler.Read(view);
@@ -108,6 +115,46 @@ internal sealed class PptText
         }
     }
 
+    private void ReadLanguages(ByteView view)
+    {
+        try
+        {
+            for (var at = 0; at + 8 <= view.Length && _languages.Count < MostParagraphs;)
+            {
+                var count = Math.Max(1, view.I32(at));
+                _languages.Add((count, PptDeck.Spoken(view, at + 4)));
+                at = Skip(view, at + 4);
+            }
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // Dates are then written as in the rest of the file.
+        }
+    }
+
+    private string? Language(int at)
+    {
+        long end = 0;
+        foreach (var (count, language) in _languages)
+        {
+            end += count;
+            if (at < end)
+            {
+                return language;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Languages and spelling marks.</summary>
+    private static int Skip(ByteView view, int at)
+    {
+        var mask = view.U32(at);
+        at += 4 + ((mask & 1) != 0 ? 2 : 0) + ((mask & 2) != 0 ? 2 : 0) + ((mask & 4) != 0 ? 2 : 0) + ((mask & 0x20) != 0 ? 4 : 0) + ((mask & 0x40) != 0 ? 2 : 0);
+        return at + ((mask & 0x200) != 0 ? 4 + (Math.Clamp(view.I32(at), 0, 10_000) * 4) : 0);
+    }
+
     private void ReadMore(ByteView view)
     {
         try
@@ -116,15 +163,7 @@ internal sealed class PptText
             {
                 _more.Add(ParagraphStyle.ReadMore(view, ref at));
                 LetterStyle.SkipMore(view, ref at);
-                var mask = view.U32(at);
-                at += 4;
-
-                // Languages and spelling marks.
-                at += ((mask & 1) != 0 ? 2 : 0) + ((mask & 2) != 0 ? 2 : 0) + ((mask & 4) != 0 ? 2 : 0) + ((mask & 0x20) != 0 ? 4 : 0) + ((mask & 0x40) != 0 ? 2 : 0);
-                if ((mask & 0x200) != 0)
-                {
-                    at += 4 + (Math.Clamp(view.I32(at), 0, 10_000) * 4);
-                }
+                at = Skip(view, at);
             }
         }
         catch (ArgumentOutOfRangeException)
@@ -165,7 +204,7 @@ internal sealed class PptText
                 var ownLook = _runs.Count > 0 && at < runEnd ? _runs[run].Style : new LetterStyle();
 
                 // The letters say to which group of extra settings they belong, by a number that starts again after 15.
-                if (ownLook.Extra is { } group && group != lastExtra)
+                if (_more.Count > 0 && ownLook.Extra is var group && group != lastExtra)
                 {
                     var next = extra + 1;
                     extra = next + ((group - next % 16 + 16) % 16);
@@ -189,7 +228,7 @@ internal sealed class PptText
             }
 
             var shown = pieces.Count > 0;
-            var more = extra >= 0 && extra < _more.Count && first?.Extra is not null ? _more[extra] : null;
+            var more = extra >= 0 && extra < _more.Count ? _more[extra] : null;
             var all = own.Over(more).Over(_ruler?[level]).Over(master is not null && level < master.Count ? master[level] : null).Over(styles.Paragraph(level));
             var endLook = Look(last, facts, null);
             result.Add(Paragraph(pieces, all, level, first is null ? endLook : Look(first, facts, null), endLook, facts, shown, counters, kinds));
@@ -204,7 +243,7 @@ internal sealed class PptText
     {
         var rtl = all.RightToLeft == true;
         var size = pieces.OfType<TextPiece>().Select(t => t.Look.Size).DefaultIfEmpty(end.Size).Max();
-        float Gap(int? value) => Math.Clamp(value switch { null => 0, < 0 => -value.Value / 8f, _ => value.Value / 100f * size * 1.2f }, 0, 2000);
+        float Gap(int? value) => Math.Clamp(value switch { null => 0, < 0 => -value.Value / 8f, _ => value.Value / 100f * size * LetterHeight }, 0, 2000);
         var (left, start) = (Math.Clamp((all.Left ?? 0) / 8f, 0, 4000), Math.Clamp((all.First ?? 0) / 8f, 0, 4000));
         var line = all.Line ?? 100;
         return new SlideParagraph(pieces)
@@ -218,6 +257,7 @@ internal sealed class PptText
                 First = start - left,
                 Rule = line < 0 ? LineRule.Exact : LineRule.Multiple,
                 Line = line < 0 ? Math.Clamp(-line / 8f, 1, 2000) : line == 0 ? 1 : Math.Clamp(line / 100f, 0.1f, 20),
+                LetterHeight = LetterHeight,
                 DefaultTab = Math.Max(1, (all.Tab ?? 576) / 8f),
                 Tabs = all.Tabs ?? [],
             },
@@ -273,8 +313,14 @@ internal sealed class PptText
 
         var sign = all.Sign is { } c and > 0 ? ((char)c).ToString() : "•";
         font ??= text.Font;
-        return SymbolFonts.IsOne(font)
-            ? new ListMark(SymbolFonts.Plain(sign, font), look with { Font = FontBook.Default }, 0, level)
+        if (SymbolFonts.IsOne(font))
+        {
+            var (plain, fitting) = SymbolFonts.Bullet(sign, font, look with { Font = FontBook.Default });
+            return new ListMark(plain, fitting, 0, level);
+        }
+
+        return Layout.SymbolFonts.Is(font)
+            ? new ListMark(Layout.SymbolFonts.Signs(font, sign), look with { Font = FontBook.Default }, 0, level)
             : new ListMark(sign, look with { Font = font }, 0, level);
     }
 
@@ -336,7 +382,7 @@ internal sealed class PptText
             {
                 if (_fields.TryGetValue(i, out var field))
                 {
-                    words.Append(Field(field.Kind, field.Format, facts));
+                    words.Append(Field(field.Kind, field.Format, facts, Language(i) ?? facts.Language));
                     continue;
                 }
 
@@ -361,35 +407,42 @@ internal sealed class PptText
         }
     }
 
-    private static string? Field(int kind, int format, TextFacts facts) => kind switch
+    private static string? Field(int kind, int format, TextFacts facts, string language) => kind switch
     {
         0xFD8 => facts.Number.ToString(CultureInfo.InvariantCulture),
-        0xFF7 => Date(format),
+        0xFF7 => Date(format, language),
         0xFF8 => facts.Date,
         0xFF9 => facts.Header,
         0xFFA => facts.Footer,
-        _ => Date(0),
+        _ => Date(0, language),
     };
 
     /// <summary>Dates that follow the clock are not in the file, so they show today, as in PowerPoint.</summary>
-    public static string Date(int format) => DateTime.Now.ToString(
-        format switch
+    public static string Date(int format, string language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+        var isEnglish = culture.TwoLetterISOLanguageName == "en";
+        var pattern = format switch
         {
-            1 => "dddd, MMMM d, yyyy",
-            2 => "d MMMM yyyy",
-            3 => "MMMM d, yyyy",
-            4 => "d-MMM-yy",
-            5 => "MMMM yy",
-            6 => "MMM-yy",
-            7 => "M/d/yyyy h:mm tt",
-            8 => "M/d/yyyy h:mm:ss tt",
-            9 => "h:mm tt",
-            10 => "h:mm:ss tt",
-            11 => "HH:mm",
-            12 => "HH:mm:ss",
-            _ => "M/d/yyyy",
-        },
-        CultureInfo.GetCultureInfo("en-US"));
+            1 => "D",
+            2 => isEnglish ? "d MMMM yyyy" : WithoutDay(culture),
+            3 => isEnglish ? "MMMM d, yyyy" : WithoutDay(culture),
+            4 => isEnglish ? "d-MMM-yy" : "d. MMM yyyy",
+            5 => isEnglish ? "MMMM yy" : "Y",
+            6 => isEnglish ? "MMM-yy" : "MMM yy",
+            7 => "g",
+            8 => "G",
+            9 => "HH:mm",
+            10 => "HH:mm:ss",
+            11 => "h:mm tt",
+            12 => "h:mm:ss tt",
+            _ => "d",
+        };
+        return DateTime.Now.ToString(pattern, culture);
+    }
+
+    /// <summary>The long date of a language without the day of the week.</summary>
+    private static string WithoutDay(CultureInfo culture) => culture.DateTimeFormat.LongDatePattern.Replace("dddd", string.Empty, StringComparison.Ordinal).Trim(' ', ',', '.');
 
     /// <summary>Letters of picture fonts become signs, and Chinese, Japanese and Korean ones get the font that is meant for them.</summary>
     private static void AddWords(List<Piece> pieces, string text, Look look, LetterStyle style, TextFacts facts)
@@ -397,6 +450,12 @@ internal sealed class PptText
         if (SymbolFonts.IsOne(look.Font))
         {
             pieces.Add(new TextPiece(SymbolFonts.Plain(text, look.Font), look with { Font = "Arial" }));
+            return;
+        }
+
+        if (Layout.SymbolFonts.Is(look.Font))
+        {
+            pieces.Add(new TextPiece(Layout.SymbolFonts.Signs(look.Font, text), look with { Font = "Arial" }));
             return;
         }
 

@@ -67,7 +67,6 @@ internal sealed class PptSlide(PptDeck deck, ArtRecord record, int id, int numbe
         {
             if (shape is not null)
             {
-                shape.Settings.Master ??= deck.Pictures.Usual;
                 return _look.Fill(shape.Settings) ?? new SolidPaint(_colors[0]);
             }
 
@@ -231,7 +230,7 @@ internal sealed class PptSlide(PptDeck deck, ArtRecord record, int id, int numbe
                 return new SlideShape(place) { Text = Text(shape) };
             }
 
-            return new SlidePicture(place, picture is null ? [] : ArtLook.Toned(picture, own)) { Crop = ArtLook.Crop(own), Fill = fill, Line = line, Shadow = _look.Shadow(own) };
+            return new SlidePicture(place, picture is null ? [] : ArtLook.Toned(picture, own, place.Size)) { Crop = ArtLook.Crop(own), Fill = fill, Line = line, Shadow = _look.Shadow(own) };
         }
 
         var form = ArtForms.Of(shape, place.Width, place.Height);
@@ -284,7 +283,7 @@ internal sealed class PptSlide(PptDeck deck, ArtRecord record, int id, int numbe
             return null;
         }
 
-        var facts = new TextFacts(number, Styles, Color, deck.Font)
+        var facts = new TextFacts(number, Styles, Color, deck.Font, deck.Language)
         {
             Date = _footers.Date,
             Footer = _footers.Footer,

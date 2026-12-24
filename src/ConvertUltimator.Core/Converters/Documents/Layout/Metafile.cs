@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Layout;
 
-/// <summary>Windows drawings (WMF and EMF): a list of drawing orders instead of dots. Common in older Office files. They become real lines and letters on the page.</summary>
+/// <summary>Windows and Mac drawings (WMF, EMF and PICT): a list of drawing orders instead of dots. Common in older Office files. They become real lines and letters on the page.</summary>
 internal static class Metafile
 {
     private const int MostBytes = 256 << 20;
@@ -37,6 +37,11 @@ internal static class Metafile
             // Without a size of its own: small ones are counted in dots of a screen, large ones in twentieths of a point.
             var inch = wmf.Inch > 0 ? wmf.Inch : Math.Max(Math.Abs(wmf.Box.Width), Math.Abs(wmf.Box.Height)) > 2000 ? 1440 : 96;
             return new Played(new SKSize(Math.Abs(wmf.Box.Width) / inch * 72, Math.Abs(wmf.Box.Height) / inch * 72), (ink, area, edge) => WmfPlayer.Play(bytes, wmf, ink, area, edge));
+        }
+
+        if (PictPlayer.Read(bytes) is { } pict)
+        {
+            return new Played(new SKSize(pict.Box.Width, pict.Box.Height), (ink, area, edge) => PictPlayer.Play(bytes, pict, ink, area, edge));
         }
 
         return null;
