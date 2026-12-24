@@ -53,7 +53,7 @@ public abstract class MediaPairs(MediaClips clips)
             }
             catch (Exception ex)
             {
-                failures.Add($"{name} to {to}: {ex.Message}");
+                failures.Add($"{name} to {to}: {ex.Message} {clips.Log.About(source)}");
             }
         });
         Assert.True(failures.IsEmpty, string.Join(Environment.NewLine, failures));

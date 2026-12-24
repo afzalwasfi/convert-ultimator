@@ -14,20 +14,38 @@ public sealed class MediaClips : IDisposable
 
     private readonly string _folder = Directory.CreateTempSubdirectory("cu-media-").FullName;
     private readonly Lazy<Task> _made;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Task<string>>> _shared = new();
     private int _jobs;
 
     public MediaClips()
     {
         Setup = new FfmpegSetup(Path.Combine(_folder, "data"), Path.Combine(_folder, "app"), Environment.GetEnvironmentVariable("PATH"));
-        Converter = new FfmpegConverter(Runner, NullAppLog.Instance, Setup);
+        Converter = new FfmpegConverter(new ProcessRunner(), Log, Setup);
         _made = new Lazy<Task>(MakeAllAsync);
     }
 
-    public ProcessRunner Runner { get; } = new();
+    /// <summary>Waits longer for the last output than the app does, because the test PC can be very busy.</summary>
+    public ProcessRunner Runner { get; } = new(TimeSpan.FromSeconds(30));
+
+    public Lines Log { get; } = new();
 
     public FfmpegSetup Setup { get; }
 
     public FfmpegConverter Converter { get; }
+
+    /// <summary>Kept so that a failed test can show what FFmpeg said.</summary>
+    public sealed class Lines : IAppLog
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _all = new();
+
+        public void Info(string message) => _all.Enqueue(message);
+
+        public void Warn(string message) => _all.Enqueue(message);
+
+        public void Error(string message, Exception? exception = null) => _all.Enqueue($"{message} {exception?.Message}");
+
+        public string About(string path) => string.Join(" | ", _all.Where(l => l.Contains(path, StringComparison.Ordinal)));
+    }
 
     public void Dispose()
     {
@@ -49,6 +67,10 @@ public sealed class MediaClips : IDisposable
     }
 
     public string Free(string name) => Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "job" + Interlocked.Increment(ref _jobs))).FullName, name);
+
+    /// <summary>A file that several tests read; made once.</summary>
+    public Task<string> SharedAsync(string name, Func<string, Task<string>> make) =>
+        _shared.GetOrAdd(name, n => new Lazy<Task<string>>(() => make(Free(n)))).Value;
 
     /// <summary>Runs ffmpeg as it is, to make an unusual file.</summary>
     public async Task<string> MakeAsync(string path, params string[] arguments)

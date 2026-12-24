@@ -12,13 +12,13 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
 
     /// <summary>
     /// One H.264 or VP9 encode already uses most of the processor. Two at once finished a batch 10 to 20 percent sooner
-    /// on 8 threads and a third added next to nothing, while sound and copying gain from many more.
+    /// on 8 threads and a third added next to nothing. Sound, GIF and the older formats use one thread, so they don't wait here.
     /// </summary>
     private readonly SemaphoreSlim _videoEncodes = new(Math.Clamp(Environment.ProcessorCount / 4, 1, 4));
 
     public string Id => "ffmpeg";
 
-    /// <summary>For sound, which uses one thread per file. Two are left for the rest of the PC.</summary>
+    /// <summary>For work that uses one thread per file, such as sound. Two are left for the rest of the PC.</summary>
     public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount - 2, 1, 16);
 
     public EngineSetup? NeedsSetup => setup.Needed;
@@ -84,8 +84,8 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
         }
     }
 
-    /// <param name="Reached">How far into the file it got, in seconds.</param>
-    private sealed record RunResult(bool Success, string Errors, double Reached);
+    /// <param name="Reached">How far into the file it got, in seconds, or null when that was not fully reported.</param>
+    private sealed record RunResult(bool Success, string Errors, double? Reached);
 
     private FfmpegTools Tools()
     {
@@ -108,21 +108,41 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
         }
 
         args.AddRange(MediaPlanner.SafeInput(request.Input));
-        var result = await runner.RunAsync(tools.Ffprobe, args, ProbeLimit, ct, outputEncoding: Encoding.UTF8).ConfigureAwait(false);
         MediaInfo? info = null;
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            info = result.ExitCode == 0 ? MediaInfo.Parse(result.StandardOutput) : null;
-        }
-        catch (JsonException ex)
-        {
-            log.Error("ffprobe gave something unreadable", ex);
-        }
+            var result = await runner.RunAsync(tools.Ffprobe, args, ProbeLimit, ct, outputEncoding: Encoding.UTF8).ConfigureAwait(false);
+            if (result.ExitCode == 0)
+            {
+                try
+                {
+                    info = MediaInfo.Parse(result.StandardOutput);
+                }
+                catch (JsonException)
+                {
+                    // Handled below: ffprobe succeeded, so only its answer got lost.
+                }
+            }
 
-        if (info is null || !info.IsMedia || info.Streams.Count == 0)
-        {
-            log.Warn($"{request.Input}: {info?.Container} {Tail(result.StandardError)}");
-            throw new ConversionException($"This file is damaged or isn't a real {request.From.Label} file.");
+            if (info is { IsMedia: true, Streams.Count: > 0 })
+            {
+                break;
+            }
+
+            log.Warn($"{request.Input}: ffprobe ended with {result.ExitCode}, {result.StandardOutput.Length} characters, {info?.Container} {Tail(result.StandardError)}");
+
+            // On an overloaded PC a program can fail to start, or its output can come too late to be read.
+            // Neither says anything about the file. A bad file always gets a reason on the error output.
+            var noAnswer = info is null && (result.ExitCode == 0 || result.StandardError.Length == 0);
+            if (noAnswer && attempt < 3)
+            {
+                await Task.Delay(250 * attempt, ct).ConfigureAwait(false);
+                continue;
+            }
+
+            throw new ConversionException(noAnswer
+                ? "FFmpeg did not answer. Close some programs and try again."
+                : $"This file is damaged or isn't a real {request.From.Label} file.");
         }
 
         if (info.Streams.Any(s => s.Tag is "encv" or "enca" or "drms" or "drmi" or "drmt"))
@@ -169,7 +189,7 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
     {
         var plan = job.Plan(options, allowCopy: true);
         var result = await RunAsync(job, plan, job.Progress, ct).ConfigureAwait(false);
-        var bad = !result.Success || job.OutputBytes == 0 || (plan.CopiesPicture && result.Reached <= 0 && job.Info.Duration > 1);
+        var bad = !result.Success || job.OutputBytes == 0 || (plan.CopiesPicture && result.Reached is 0 && job.Info.Duration > 1);
         if (bad && plan.Fragile && !IsHopeless(result.Errors))
         {
             log.Info($"{job.Request.Input}: trying again without copying. {Tail(result.Errors)}");
@@ -184,9 +204,9 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
         }
 
         // Only these say how long they are at the start, even when the rest of the file is missing.
-        if (!job.ToSound && result.Reached > 0 && job.Info.Duration - result.Reached > Math.Max(3, job.Info.Duration * 0.1) && job.Info.Container.Split(',')[0] is "mov" or "matroska" or "avi")
+        if (!job.ToSound && result.Reached is > 0 and var reached && job.Info.Duration - reached > Math.Max(3, job.Info.Duration * 0.1) && job.Info.Container.Split(',')[0] is "mov" or "matroska" or "avi")
         {
-            var damaged = $"The file seems to be damaged. Only the first {Clock(result.Reached)} of {Clock(job.Info.Duration)} could be converted.";
+            var damaged = $"The file seems to be damaged. Only the first {Clock(reached)} of {Clock(job.Info.Duration)} could be converted.";
             return plan.Note is null ? damaged : $"{damaged} {plan.Note}";
         }
 
@@ -359,7 +379,7 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
     private async Task<double> MeasureAsync(Job job, CancellationToken ct)
     {
         List<string> args = ["-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", .. MediaPlanner.SafeInput(job.Request.Input), "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-"];
-        return (await RunAsync(job, new MediaPlan(args, true, true, false), new Part(job.Progress, 0, 0), ct).ConfigureAwait(false)).Reached;
+        return (await RunAsync(job, new MediaPlan(args, true, true, false), new Part(job.Progress, 0, 0), ct).ConfigureAwait(false)).Reached ?? 0;
     }
 
     // ---- GIF ----
@@ -401,8 +421,8 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
 
     private async Task<RunResult> RunAsync(Job job, MediaPlan plan, IProgress<double> progress, CancellationToken ct)
     {
-        var encodesPicture = !plan.CopiesPicture && !job.ToSound;
-        if (encodesPicture)
+        var usesAllCores = !plan.CopiesPicture && MediaTargets.Video.TryGetValue(job.Request.To.Id, out var video) && video.Codec is VideoCodec.H264 or VideoCodec.Vp9;
+        if (usesAllCores)
         {
             await _videoEncodes.WaitAsync(ct).ConfigureAwait(false);
         }
@@ -415,11 +435,11 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
             var reader = new ProgressReader(duration, progress);
             var result = await runner.RunAsync(job.Tools.Ffmpeg, plan.Arguments, limit, ct, job.Request.WorkFolder, Encoding.UTF8, reader.Add).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            return new RunResult(result.ExitCode == 0, result.StandardError, reader.Reached);
+            return new RunResult(result.ExitCode == 0, result.StandardError, reader.Ended ? reader.Reached : null);
         }
         finally
         {
-            if (encodesPicture)
+            if (usesAllCores)
             {
                 _videoEncodes.Release();
             }
@@ -492,12 +512,17 @@ internal sealed class ProgressReader(double duration, IProgress<double> progress
     /// <summary>In seconds.</summary>
     public double Reached { get; private set; }
 
+    /// <summary>Whether the last report arrived.</summary>
+    public bool Ended { get; private set; }
+
     public void Add(string text)
     {
         var lines = (_rest + text).Split('\n');
         _rest = lines[^1];
         foreach (var line in lines.AsSpan(0, lines.Length - 1))
         {
+            Ended |= line.StartsWith("progress=end", StringComparison.Ordinal);
+
             // "N/A" until the first frame is out.
             if (line.StartsWith("out_time_us=", StringComparison.Ordinal) && long.TryParse(line.AsSpan(12).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
             {

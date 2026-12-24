@@ -69,6 +69,11 @@ internal static class MediaPlanner
         }
 
         var notes = new List<string>();
+        if (sounds.Count < info.Of(StreamKind.Audio).Count())
+        {
+            notes.Add("Only the main sound track was kept.");
+        }
+
         var subtitles = allowCopy ? Subtitles(info, target, budget is null) : [];
         if (subtitles.Count < info.Of(StreamKind.Subtitle).Count())
         {

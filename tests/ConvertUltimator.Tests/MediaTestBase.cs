@@ -81,14 +81,14 @@ public abstract class MediaTestBase(MediaClips clips)
         return pixel[0] > pixel[2];
     }
 
-    private protected async Task<string> FilmAsync()
+    private protected async Task<string> FilmAsync(string path)
     {
         await Clips.ClipAsync("clip.mp4");
         var words = Clips.Free("words.srt");
         await File.WriteAllTextAsync(words, "1\n00:00:00,100 --> 00:00:00,900\nGrüße\n", TestContext.Current.CancellationToken);
         var chapters = Clips.Free("chapters.txt");
         await File.WriteAllTextAsync(chapters, ";FFMETADATA1\ntitle=Film\nartist=Someone\ncomment=Private\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Two\n", TestContext.Current.CancellationToken);
-        return await Clips.MakeAsync(Clips.Free("film.mkv"),
+        return await Clips.MakeAsync(path,
             [.. Picture("160x120"), .. Sound(), .. Sound(), "-i", words, "-i", chapters, "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map_metadata", "4", "-map_chapters", "4",
                 .. H264, "-c:a", "aac", "-c:s", "srt", "-metadata:s:a:0", "language=ger", "-metadata:s:a:1", "language=eng"]);
     }

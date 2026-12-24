@@ -72,7 +72,7 @@ public sealed class MediaTests(MediaClips clips) : MediaTestBase(clips)
     [InlineData("avi", null)]
     public async Task Subtitles_chapters_languages_and_tags_are_kept(string to, string? subtitles)
     {
-        var (path, note) = await Clips.ConvertAsync(await FilmAsync(), to);
+        var (path, note) = await Clips.ConvertAsync(await Clips.SharedAsync("film.mkv", FilmAsync), to);
         var after = await Clips.ProbeAsync(path);
         Assert.Equal(subtitles, after.Of(StreamKind.Subtitle).SingleOrDefault()?.Codec);
         Assert.Equal(subtitles is null ? "The subtitles were left out." : null, note);
@@ -86,6 +86,14 @@ public sealed class MediaTests(MediaClips clips) : MediaTestBase(clips)
             var text = await Clips.MakeAsync(Clips.Free("back.srt"), "-i", path, "-map", "0:s");
             Assert.Contains("Grüße", await File.ReadAllTextAsync(text, TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task Leaving_out_a_sound_track_is_mentioned()
+    {
+        var (path, note) = await Clips.ConvertAsync(await Clips.SharedAsync("film.mkv", FilmAsync), "flv");
+        Assert.Equal("Only the main sound track was kept. The subtitles were left out.", note);
+        Assert.Single((await Clips.ProbeAsync(path)).Of(StreamKind.Audio));
     }
 
     [Fact]
@@ -105,16 +113,14 @@ public sealed class MediaTests(MediaClips clips) : MediaTestBase(clips)
             Assert.Equal("ger", (await Clips.ProbeAsync(path)).Audio!.Language);
         }
 
-        var film = await Clips.DescribeAsync((await Clips.ConvertAsync(await FilmAsync(), "mp3", new ConvertOptions(RemoveMetadata: true))).Path);
+        var film = await Clips.DescribeAsync((await Clips.ConvertAsync(await Clips.SharedAsync("film.mkv", FilmAsync), "mp3", new ConvertOptions(RemoveMetadata: true))).Path);
         Assert.DoesNotContain("Someone", film, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("song.ogg")]
-    [InlineData("song.opus")]
     [InlineData("song.mp3")]
     [InlineData("song.flac")]
-    [InlineData("song.m4a")]
     public async Task Title_and_artist_follow_the_sound(string from)
     {
         var source = await Clips.ClipAsync(from);

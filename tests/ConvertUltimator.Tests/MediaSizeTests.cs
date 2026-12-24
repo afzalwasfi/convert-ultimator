@@ -85,7 +85,7 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
     public async Task Ends_below_the_chosen_size(string to, long bytes)
     {
         await Clips.ClipAsync("clip.mp4");
-        var source = await Clips.MakeAsync(Clips.Free("a.mov"), ["-f", "lavfi", "-i", "mandelbrot=size=640x360:rate=25", .. Sound(3), "-t", "3", .. H264, "-crf", "15", "-c:a", "aac"]);
+        var source = await Clips.SharedAsync("fractal.mov", p => Clips.MakeAsync(p, ["-f", "lavfi", "-i", "mandelbrot=size=320x180:rate=25", .. Sound(3), "-t", "3", .. H264, "-crf", "10", "-c:a", "aac"]));
         var (path, _) = await Clips.ConvertAsync(source, to, new ConvertOptions(TargetBytes: bytes));
         Assert.InRange(new FileInfo(path).Length, bytes * 0.3, bytes);
         Assert.InRange((await Clips.ProbeAsync(path)).Duration, 2.7, 3.3);
@@ -111,7 +111,7 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
     public async Task Resizes(string to, ResizeMode mode, int width, int height, int expectedWidth, int expectedHeight)
     {
         await Clips.ClipAsync("clip.mp4");
-        var source = await Clips.MakeAsync(Clips.Free("a.mp4"), [.. Picture("320x240", 0.5), .. H264]);
+        var source = await Clips.SharedAsync("resize.mp4", p => Clips.MakeAsync(p, [.. Picture("320x240", 0.5), .. H264]));
         var after = await Clips.ProbeAsync((await Clips.ConvertAsync(source, to, new ConvertOptions(Resize: mode, Width: width, Height: height))).Path);
         Assert.Equal((expectedWidth, expectedHeight), after.Video!.Shown);
         Assert.Equal(1, after.Video.PixelShape);
