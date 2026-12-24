@@ -63,7 +63,7 @@ internal static class OdsPages
             Width = wide == width > height ? Math.Min(width, height) : width,
             Height = wide == width > height ? Math.Max(width, height) : height,
             Landscape = wide,
-            DirectionKnown = Get(own, "print-orientation") is not null || Get(own, "page-width") is not null,
+            DirectionKnown = Get(own, "print-orientation") is not null,
             Left = Margin("left"),
             Right = Margin("right"),
             Top = Margin("top"),

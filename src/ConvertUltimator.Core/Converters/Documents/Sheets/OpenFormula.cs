@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ConvertUltimator.Core.Converters.Documents.Sheets;
 
@@ -51,7 +52,7 @@ internal static class OpenFormula
                         return null;
                     }
 
-                    result.Append(place);
+                    result.Append(Whole(place));
                     i = close;
                     break;
                 case '{' or '}':
@@ -95,6 +96,10 @@ internal static class OpenFormula
 
         return result.Length == 0 ? null : result.ToString();
     }
+
+    /// <summary>A1:A1048576 is written A:A in Excel, and A1:XFD1 is written 1:1.</summary>
+    private static string Whole(string place) => place.EndsWith("1048576", StringComparison.Ordinal) ? Regex.Replace(place, @"(?<=^|!)(\$?[A-Z]{1,3})\$?1:(\$?[A-Z]{1,3})\$?1048576$", "$1:$2")
+        : place.Contains("XFD", StringComparison.Ordinal) ? Regex.Replace(place, @"(?<=^|!)\$?A(\$?[0-9]+):\$?XFD(\$?[0-9]+)$", "$1:$2") : place;
 
     /// <summary>"$Sheet1.$A$1:.$B$3" becomes "Sheet1!$A$1:$B$3".</summary>
     public static string? Place(string text)

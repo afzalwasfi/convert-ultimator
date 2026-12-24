@@ -22,6 +22,7 @@ internal sealed class XlsBook : IBiffNames
     private readonly CancellationToken _ct;
     private readonly Workbook _book = new();
     private readonly List<Look> _fonts = [];
+    private readonly List<BiffRecord> _fontRecords = [];
     private readonly Dictionary<int, string> _codes = [];
     private readonly List<byte[]> _styles = [];
     private readonly List<int> _made = [];
@@ -158,6 +159,7 @@ internal sealed class XlsBook : IBiffNames
                     _book.From1904 = body.U16(0) == 1;
                     break;
                 case 0x31:
+                    _fontRecords.Add(record);
                     _fonts.Add(Font(record));
                     break;
                 case 0x41E when IsOld:
@@ -175,6 +177,9 @@ internal sealed class XlsBook : IBiffNames
                         _palette.Add(new SKColor(body[2 + (i * 4)], body[3 + (i * 4)], body[4 + (i * 4)]));
                     }
 
+                    // The colours stand after the fonts that use them.
+                    _fonts.Clear();
+                    _fonts.AddRange(_fontRecords.Select(Font));
                     break;
                 case 0x85:
                     var sheet = new WorkSheet(IsOld ? Letters.GetString(body.Part(7, body.U8(6))) : _file.Text(record, 6).Words(false)) { Hidden = (body.U8(4) & 3) != 0 || body.U8(5) is 1 or 6 };
