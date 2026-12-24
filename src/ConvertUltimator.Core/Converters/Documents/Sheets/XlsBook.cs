@@ -171,15 +171,19 @@ internal sealed class XlsBook : IBiffNames
                 case 0xE0:
                     _styles.Add(body.ToArray());
                     break;
-                case 0x92:
+                case 0x92 when _palette.Count == 0:
                     for (var i = 0; i < Math.Min((int)body.U16(0), (body.Length - 2) / 4); i++)
                     {
                         _palette.Add(new SKColor(body[2 + (i * 4)], body[3 + (i * 4)], body[4 + (i * 4)]));
                     }
 
-                    // The colours stand after the fonts that use them.
-                    _fonts.Clear();
-                    _fonts.AddRange(_fontRecords.Select(Font));
+                    // The colours stand after the fonts that use them. Once is enough, however many lists a damaged file has.
+                    if (_palette.Count > 0)
+                    {
+                        _fonts.Clear();
+                        _fonts.AddRange(_fontRecords.Select(Font));
+                    }
+
                     break;
                 case 0x85:
                     var sheet = new WorkSheet(IsOld ? Letters.GetString(body.Part(7, body.U8(6))) : _file.Text(record, 6).Words(false)) { Hidden = (body.U8(4) & 3) != 0 || body.U8(5) is 1 or 6 };

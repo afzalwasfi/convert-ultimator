@@ -154,7 +154,7 @@ internal static class SheetSaving
         return png?.ToArray();
     }
 
-    private static string Words(SheetItem item) => item switch
+    public static string Words(SheetItem item) => item switch
     {
         ShapeItem shape => string.Join('\n', shape.Text.Select(t => Words(t.Pieces))),
         GroupItem group => string.Join('\n', group.Parts.Select(p => Words(p.Item)).Where(w => w.Length > 0)),
