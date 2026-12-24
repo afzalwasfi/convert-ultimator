@@ -114,6 +114,20 @@ public sealed class MediaClips : IDisposable
         string[] tags = ["-metadata", "title=Holiday", "-metadata", "artist=Someone"];
         await MakeAsync(At("clip.mp4"), [.. picture, .. sound, "-ac", "2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", .. tags]);
         await MakeAsync(At("song.wav"), [.. sound, "-ac", "2", .. tags]);
+
+        // Ubuntu's FFmpeg can read phone sound but not write it. Then the song is silence made by hand.
+        var writesPhoneSound = (await Runner.RunAsync(Setup.Find()!.Ffmpeg, ["-hide_banner", "-encoders"], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput.Contains("libopencore_amrnb", StringComparison.Ordinal);
+        string[] phone = writesPhoneSound ? ["-c:a", "libopencore_amrnb", "-b:a", "12.2k"] : ["-c:a", "aac"];
+        if (writesPhoneSound)
+        {
+            await MakeAsync(At("song.amr"), ["-i", At("song.wav"), "-ar", "8000", "-ac", "1", .. phone]);
+        }
+        else
+        {
+            byte[] frame = [0x3C, .. new byte[31]];
+            await File.WriteAllBytesAsync(At("song.amr"), [.. "#!AMR\n"u8, .. Enumerable.Repeat(frame, (int)(Seconds * 50)).SelectMany(f => f)]);
+        }
+
         (string Name, string[] Codecs)[] others =
         [
             ("clip.mov", ["-c", "copy"]),
@@ -124,7 +138,7 @@ public sealed class MediaClips : IDisposable
             ("clip.avi", ["-c:v", "mpeg4", "-c:a", "libmp3lame"]),
             ("clip.wmv", ["-c:v", "wmv2", "-c:a", "wmav2"]),
             ("clip.mpg", ["-c:v", "mpeg2video", "-c:a", "mp2"]),
-            ("clip.3gp", ["-s", "176x144", "-c:v", "h263", "-ar", "8000", "-ac", "1", "-c:a", "libopencore_amrnb", "-b:a", "12.2k"]),
+            ("clip.3gp", ["-s", "176x144", "-c:v", "h263", "-ar", "8000", "-ac", "1", .. phone]),
             ("clip.ogv", ["-c:v", "libtheora", "-c:a", "libvorbis"]),
             ("clip.gif", ["-vf", "fps=10"]),
         ];
@@ -139,7 +153,6 @@ public sealed class MediaClips : IDisposable
             ("song.wma", ["-c:a", "wmav2"]),
             ("song.aiff", ["-write_id3v2", "1"]),
             ("song.ac3", ["-c:a", "ac3"]),
-            ("song.amr", ["-ar", "8000", "-ac", "1", "-c:a", "libopencore_amrnb", "-b:a", "12.2k"]),
         ];
         await Parallel.ForEachAsync(others.Select(o => (o, "clip.mp4")).Concat(songs.Select(o => (o, "song.wav"))), new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (x, _) =>
             await MakeAsync(At(x.o.Name), ["-i", At(x.Item2), .. x.o.Codecs]));

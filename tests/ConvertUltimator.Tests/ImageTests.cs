@@ -660,6 +660,11 @@ public sealed class ImageTests : IDisposable
             $"<xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='part.svg'/><xi:include xmlns:xi='http://www.w3.org/2001/XInclude' href='file:///{folder}/part.svg'/>",
             $"<use xlink:href='file:///{folder}/part.svg#a'/><use xlink:href='part.svg#a'/>",
         };
+        foreach (var import in new[] { "@IMPORT", "&#64;import", "&#x0040;im&#112;ort", "@\\69mport", "@im\\70 ort" })
+        {
+            tricks.Add($"<style>{import} url('file:///{folder}/look.css'); {import} 'file://{folder}/look.css';</style><rect width='100' height='100' fill='none'/>");
+        }
+
         foreach (var link in new[] { "canary.png", place, $"file:///{place}", $"{web}/a.png", $"msl:{place}", $"@{place}", $"png:{place}" })
         {
             tricks.Add($"<image xlink:href='{link}' width='100' height='100'/>");
@@ -667,9 +672,16 @@ public sealed class ImageTests : IDisposable
         }
 
         string Drawing(string body) => $"<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='100' height='100'>{body}</svg>";
-        foreach (var trick in tricks)
+        var drawings = tricks.Select(t => Encoding.UTF8.GetBytes(Drawing(t))).ToList();
+        var plain = Drawing("<rect width='100' height='100' fill='none'/>");
+        var split = "<style>&at;import url('file:///" + folder + "/look.css'); @&im; url('file:///" + folder + "/look.css');</style><rect width='100' height='100' fill='none'/>";
+        drawings.Add(Encoding.UTF8.GetBytes($"<?xml-stylesheet type='text/css' href='file:///{folder}/look.css'?>{plain}"));
+        drawings.Add(Encoding.UTF8.GetBytes($"<!DOCTYPE svg [<!ENTITY at '@'><!ENTITY im 'import'>]>{Drawing(split)}"));
+        drawings.Add([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<?xml version='1.0' encoding='UTF-16'?>" + Drawing(tricks[0]))]);
+        foreach (var drawing in drawings)
         {
-            using var image = Read(await One(Encoding.UTF8.GetBytes(Drawing(trick)), "svg", "png"), "png");
+            var trick = Encoding.UTF8.GetString(drawing);
+            using var image = Read(await One(drawing, "svg", "png"), "png");
             using var pixels = image.GetPixels();
             var seen = pixels.GetPixel(50, 50).ToColor()!;
             Assert.True(seen.A == 0, $"{seen} from {trick}");
