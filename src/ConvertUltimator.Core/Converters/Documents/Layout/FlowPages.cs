@@ -134,8 +134,8 @@ internal sealed class FlowPages
         var width = Math.Max(20, _section.PageWidth - _section.Left - _section.Right);
         var header = Strip.Total(_strips.Lay(Header(_sheet), width));
         var footer = Strip.Total(_strips.Lay(Footer(_sheet), width));
-        _sheet.Top = header > 0 && _section.Top >= 0 ? Math.Max(_section.Top, Math.Min(_section.HeaderAt + header, _section.PageHeight / 2)) : Math.Abs(_section.Top);
-        _sheet.Bottom = _section.PageHeight - (footer > 0 && _section.Bottom >= 0 ? Math.Max(_section.Bottom, Math.Min(_section.FooterAt + footer, _section.PageHeight / 2)) : Math.Abs(_section.Bottom));
+        _sheet.Top = header > 0 && _section.Top >= 0 ? Math.Max(_section.Top, Math.Min(_section.HeaderAt + header + _section.HeaderGap, _section.PageHeight / 2)) : Math.Abs(_section.Top);
+        _sheet.Bottom = _section.PageHeight - (footer > 0 && _section.Bottom >= 0 ? Math.Max(_section.Bottom, Math.Min(_section.FooterAt + footer + _section.FooterGap, _section.PageHeight / 2)) : Math.Abs(_section.Bottom));
         if (_sheet.Bottom - _sheet.Top < 40)
         {
             (_sheet.Top, _sheet.Bottom) = (0, _section.PageHeight);

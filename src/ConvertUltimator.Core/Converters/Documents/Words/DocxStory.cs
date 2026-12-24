@@ -469,10 +469,10 @@ internal sealed partial class DocxFlowReader
 
             // Each kind of letter has a font of its own.
             var from = 0;
-            var kind = KindOf(text, 0, look, Letters.Latin);
+            var kind = LetterKind.Of(text, 0, look.RightToLeft == true || look.IsComplex == true, Letters.Latin);
             for (var i = 1; i <= text.Length; i++)
             {
-                var next = i == text.Length ? (Letters)(-1) : KindOf(text, i, look, kind);
+                var next = i == text.Length ? (Letters)(-1) : LetterKind.Of(text, i, look.RightToLeft == true || look.IsComplex == true, kind);
                 if (next != kind)
                 {
                     Put(text[from..i], reader.LookOf(look, kind, link));
@@ -493,38 +493,6 @@ internal sealed partial class DocxFlowReader
                 _pieces.Add(new TextPiece(text, look));
             }
         }
-
-        private static Letters KindOf(string text, int at, RunLook look, Letters before)
-        {
-            if (look.RightToLeft == true || look.IsComplex == true)
-            {
-                return Letters.Complex;
-            }
-
-            var c = text[at];
-            return c switch
-            {
-                ' ' => before,
-                < '\u0590' => Letters.Latin,
-                < '\u0900' or (>= '\uFB1D' and <= '\uFDFF') or (>= '\uFE70' and <= '\uFEFC') => Letters.Arabic,
-                (>= '\u2E80' and <= '\uA4CF') or (>= '\uAC00' and <= '\uD7AF') or (>= '\uF900' and <= '\uFAFF') or (>= '\uFF00' and <= '\uFFEF') or (>= '\u1100' and <= '\u11FF') => Letters.EastAsian,
-                (>= '\uD840' and <= '\uD87F') => Letters.EastAsian,
-                (>= '\uDC00' and <= '\uDFFF') => before,
-                _ => Letters.Latin,
-            };
-        }
-    }
-
-    private enum Letters
-    {
-        Latin,
-        EastAsian,
-
-        /// <summary>In a run that says so: with the size and weight for such letters.</summary>
-        Complex,
-
-        /// <summary>Such letters in a run that doesn't say it.</summary>
-        Arabic,
     }
 
     private static string Signs(string? font) => string.Equals(font, "Symbol", StringComparison.OrdinalIgnoreCase) ? "Times New Roman" : "Segoe UI Symbol";

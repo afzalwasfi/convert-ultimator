@@ -1,3 +1,4 @@
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Layout;
@@ -431,9 +432,10 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 page.Save(SKMatrix.CreateRotationDegrees(piece.Turn, area.MidX, area.MidY));
             }
 
-            if (piece.Preset is { } preset)
+            var isForm = piece.Preset is not null || piece.Drawn is not null;
+            if (isForm)
             {
-                SimpleShape.Draw(page, area, preset, piece.Fill, piece.Line, piece.FlipX, piece.FlipY);
+                DrawForm(page, area, piece);
             }
             else if (piece.Fill is { } fill)
             {
@@ -446,7 +448,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 DrawPicture(page, picture, area);
             }
 
-            if (piece.Line is { Width: > 0 } line && piece.Preset is null)
+            if (piece.Line is { Width: > 0 } line && !isForm)
             {
                 ParagraphFrame.Box(page, area, Edges.All(line));
             }
@@ -464,6 +466,14 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 page.Restore();
             }
         });
+    }
+
+    private static void DrawForm(DrawnPage page, SKRect area, FloatPiece piece)
+    {
+        var line = piece.Line is { Width: > 0 } edge
+            ? new Pen(edge.Width, edge.Color) { Dashes = edge.Kind switch { EdgeKind.Dotted => [1, 1.5f], EdgeKind.Dashed => [4, 3], _ => [] } }
+            : null;
+        ShapePainter.Draw(page, area, (Outline?)piece.Drawn ?? new PresetOutline(piece.Preset!, piece.Adjust), piece.Fill is { } fill ? new SolidPaint(fill) : null, line, null, 0, piece.FlipX, piece.FlipY);
     }
 
     public static SKRect Around(SKRect area, SKRect away) => new(area.Left - away.Left, area.Top - away.Top, area.Right + away.Right, area.Bottom + away.Bottom);

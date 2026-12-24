@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Xml.Linq;
 using ConvertUltimator.Core.Converters.Documents.Layout;
+using ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
+using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
 using SkiaSharp;
 
 namespace ConvertUltimator.Core.Converters.Documents.Words;
@@ -216,6 +218,7 @@ internal sealed partial class DocxFlowReader
         var (look, style, body) = (e.Child("spPr"), e.Child("style"), e.Child("bodyPr") ?? e.Path("txBody", "bodyPr"));
         var place = look.Child("xfrm");
         var preset = look.Child("prstGeom").Attr("prst");
+        var form = Outlines.Read([look], new SKRect(0, 0, width, height));
         var line = preset is "line" || (preset?.Contains("Connector", StringComparison.Ordinal) ?? false);
 
         // Without a fill of its own it has the one its style names, which can also be none.
@@ -238,7 +241,9 @@ internal sealed partial class DocxFlowReader
 
         return new FloatPiece(Math.Max(Thin, width), Math.Max(Thin, height))
         {
-            Preset = preset is null or "rect" ? null : preset,
+            Preset = (form as PresetOutline)?.Name is null or "rect" ? null : preset,
+            Adjust = (form as PresetOutline)?.Adjust,
+            Drawn = form as PathOutline,
             FlipX = place.Attr("flipH") is { } fx && WordXml.IsOn(fx),
             FlipY = place.Attr("flipV") is { } fy && WordXml.IsOn(fy),
             Turn = WordXml.Whole(place.Attr("rot")) / 60_000f,
