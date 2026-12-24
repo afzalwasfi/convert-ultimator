@@ -15,6 +15,9 @@ internal sealed class ZipGuard : IDisposable
     /// <summary>For parts that are read into memory as a whole.</summary>
     private const long MostPart = 256L << 20;
 
+    /// <summary>How many elements can stand in one another. Real documents stay far below a hundred.</summary>
+    private const int MostDepth = 1000;
+
     private readonly ZipArchive _zip;
     private readonly Dictionary<string, ZipArchiveEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
@@ -87,6 +90,18 @@ internal sealed class ZipGuard : IDisposable
         if (!Has(name))
         {
             return null;
+        }
+
+        // Whatever reads a tree goes from level to level by calling itself, and running out of room for that can't be caught.
+        using (var check = XmlReader(name, MostPart))
+        {
+            while (check.Read())
+            {
+                if (check.Depth > MostDepth)
+                {
+                    throw new ConversionException("This file is nested far deeper than any real document, so it was not opened.");
+                }
+            }
         }
 
         using var reader = XmlReader(name, MostPart);
