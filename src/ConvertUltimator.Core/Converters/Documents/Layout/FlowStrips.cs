@@ -82,6 +82,9 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
 
     public bool UsedTotal { get; private set; }
 
+    /// <summary>See <see cref="Flow.LargerGap"/>.</summary>
+    public bool LargerGap { get; init; }
+
     public List<Strip> Lay(IReadOnlyList<FlowBlock> blocks, float width, int depth = 0)
     {
         ct.ThrowIfCancellationRequested();
@@ -140,7 +143,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             y += gap;
         }
 
-        var text = Prepare(paragraph, width);
+        var text = Prepare(paragraph, width, depth);
         var top = y;
         var floats = text.Marks.Select(m => m.Tag).OfType<FloatPiece>().Select(f => (Float: f, Laid: LayFloat(f, width, depth))).ToList();
         var placed = new List<(FloatPiece Float, SKRect Area, Action<DrawnPage, SKRect> Draw)>();
@@ -214,8 +217,10 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         }
     }
 
-    public static float Before(FlowParagraph paragraph, FlowParagraph? previous) =>
-        paragraph.Snug && previous is not null && previous.Style == paragraph.Style ? 0 : paragraph.Before;
+    public float Before(FlowParagraph paragraph, FlowParagraph? previous) =>
+        paragraph.Snug && previous is not null && previous.Style == paragraph.Style ? 0
+        : LargerGap && previous is not null ? Math.Max(0, paragraph.Before - After(previous, paragraph))
+        : paragraph.Before;
 
     public static float After(FlowParagraph paragraph, FlowParagraph? next) =>
         paragraph.Snug && next is not null && next.Style == paragraph.Style ? 0 : paragraph.After;
@@ -284,7 +289,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
     }
 
     /// <summary>Turns everything that stands in the text into letters, boxes and marks.</summary>
-    public SetText Prepare(FlowParagraph paragraph, float width)
+    public SetText Prepare(FlowParagraph paragraph, float width, int depth = 0)
     {
         var pieces = new List<Piece>(paragraph.Pieces.Count + 2);
         if (paragraph.List is { Text.Length: > 0 } list)
@@ -309,6 +314,14 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                     pieces.Add(new MarkPiece(note));
                     pieces.Add(new TextPiece(note.Mark, note.Look));
                     break;
+                case FloatPiece { InLine: true } box:
+                    if (depth < MostNested)
+                    {
+                        var (size, draw) = LayFloat(box, room, depth);
+                        pieces.Add(new BoxPiece(size.Width, size.Height, 0, (page, x, y) => draw(page, SKRect.Create(x, y, size.Width, size.Height))));
+                    }
+
+                    break;
                 case FloatPiece:
                     pieces.Add(new MarkPiece(piece));
                     break;
@@ -323,7 +336,15 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             }
         }
 
-        return new SetText(pieces, paragraph.Setting, paragraph.End);
+        var setting = paragraph.Setting;
+        if (paragraph.List is { Text.Length: > 0, Side: Side.Center or Side.Right } mark)
+        {
+            // Such a number ends where others start, or has its middle there.
+            var wide = new SetText([new TextPiece(mark.Text, mark.Look)], Setting.Default).Lines(10_000)[0].Width;
+            setting = setting with { First = setting.First - (mark.Side == Side.Right ? wide : wide / 2) };
+        }
+
+        return new SetText(pieces, setting, paragraph.End);
     }
 
     private BoxPiece Box(PicturePiece picture, float room)
@@ -400,6 +421,7 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             height = Math.Max(piece.Grows ? 0 : height, tall + pad.Top + pad.Bottom);
         }
 
+        var parts = depth >= MostNested ? [] : piece.Parts.Select(p => (Part: p, Laid: LayFloat(p, width, depth + 1))).ToList();
         return (new SKSize(width, height), (page, area) =>
         {
             var turned = piece.Turn % 360 != 0;
@@ -408,7 +430,11 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 page.Save(SKMatrix.CreateRotationDegrees(piece.Turn, area.MidX, area.MidY));
             }
 
-            if (piece.Fill is { } fill)
+            if (piece.Preset is { } preset)
+            {
+                SimpleShape.Draw(page, area, preset, piece.Fill, piece.Line, piece.FlipX, piece.FlipY);
+            }
+            else if (piece.Fill is { } fill)
             {
                 page.Fill(area, fill);
             }
@@ -419,9 +445,14 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
                 DrawPicture(page, picture, area);
             }
 
-            if (piece.Line is { Width: > 0 } line)
+            if (piece.Line is { Width: > 0 } line && piece.Preset is null)
             {
                 ParagraphFrame.Box(page, area, Edges.All(line));
+            }
+
+            foreach (var (part, laid) in parts)
+            {
+                laid.Draw(page, SKRect.Create(area.Left + part.X, area.Top + part.Y, laid.Size.Width, laid.Size.Height));
             }
 
             var spare = area.Height - pad.Top - pad.Bottom - tall;
