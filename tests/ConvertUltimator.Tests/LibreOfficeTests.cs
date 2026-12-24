@@ -171,7 +171,7 @@ public sealed class LibreOfficeTests(OfficeRuns runs) : IClassFixture<OfficeRuns
                 // 13.33 inches wide in PowerPoint, 11 in the OpenDocument sample.
                 Assert.Equal(from == "odp" ? (1654u, 930u) : (2000u, 1125u), (picture.Width, picture.Height));
                 using var pixels = picture.GetPixels();
-                var blue = pixels.GetPixel(20, 1000).ToColor()!;
+                var blue = pixels.GetPixel(20, 900).ToColor()!;
                 Assert.True(blue.B > 150 && blue.R < 80, blue.ToString());
             }
             else
