@@ -319,6 +319,13 @@ internal sealed class PptText
             return new ListMark(plain, fitting, 0, level);
         }
 
+        if (font.Contains("Sorts", StringComparison.OrdinalIgnoreCase) && sign[0] is 'l' or 'n' or 'u' or 'v')
+        {
+            // The disc, square and diamonds of this font are the same as the ones in Wingdings.
+            var (plain, fitting) = SymbolFonts.Bullet(sign, "Wingdings", look with { Font = FontBook.Default });
+            return new ListMark(plain, fitting, 0, level);
+        }
+
         return Layout.SymbolFonts.Is(font)
             ? new ListMark(Layout.SymbolFonts.Signs(font, sign), look with { Font = FontBook.Default }, 0, level)
             : new ListMark(sign, look with { Font = font }, 0, level);
