@@ -35,6 +35,8 @@ Windows may say "Windows protected your PC", because the installer isn't code-si
 
 Everything works straight away. You don't need Microsoft Office, LibreOffice or any other program.
 
+On Linux, documents in Chinese, Japanese, Korean or Hindi need a font for that language on the computer. The `.deb` recommends the Noto fonts to `apt`; with the AppImage, install `fonts-noto-core` and `fonts-noto-cjk` yourself if they are missing.
+
 ## What it does
 
 - **Convert** to another format, a whole folder at a time. Subfolders are kept.

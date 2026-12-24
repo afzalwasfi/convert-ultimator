@@ -110,6 +110,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      # The same as in ci.yml: FFmpeg so that no test is skipped, and fonts for the languages in the samples.
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install ffmpeg fonts-noto-core fonts-noto-cjk > /dev/null
+
       # build-linux.sh only publishes, so run the tests on Linux here. A failure stops the release.
       - name: Test
         run: dotnet test -c Release
