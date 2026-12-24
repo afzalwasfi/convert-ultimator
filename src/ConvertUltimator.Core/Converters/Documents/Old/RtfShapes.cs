@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using ConvertUltimator.Core.Converters.Documents.Layout;
@@ -170,12 +171,14 @@ internal sealed class RtfShape
         ["lineColor"] = 0x1C0, ["lineWidth"] = 0x1CB, ["lineDashing"] = 0x1CE,
         ["dxWrapDistLeft"] = 0x384, ["dyWrapDistTop"] = 0x385, ["dxWrapDistRight"] = 0x386, ["dyWrapDistBottom"] = 0x387,
         ["posh"] = 0x38F, ["posrelh"] = 0x390, ["posv"] = 0x391, ["posrelv"] = 0x392,
+        ["geoLeft"] = 0x140, ["geoTop"] = 0x141, ["geoRight"] = 0x142, ["geoBottom"] = 0x143, ["gtextSpacing"] = 0xC4,
+        ["adjustValue"] = 0x147, ["adjust2Value"] = 0x148, ["adjust3Value"] = 0x149, ["adjust4Value"] = 0x14A, ["adjust5Value"] = 0x14B, ["adjust6Value"] = 0x14C, ["adjust7Value"] = 0x14D, ["adjust8Value"] = 0x14E,
     };
 
     /// <summary>A yes or no: the number of the setting and the bit in it.</summary>
     private static readonly Dictionary<string, (int Number, int Bit)> Flags = new()
     {
-        ["fFitShapeToText"] = (0xBF, 1), ["gtextFBold"] = (0xFF, 5), ["gtextFItalic"] = (0xFF, 4), ["fFilled"] = (0x1BF, 4), ["fLine"] = (0x1FF, 3), ["fBehindDocument"] = (0x3BF, 5), ["fHidden"] = (0x3BF, 1),
+        ["fFitShapeToText"] = (0xBF, 1), ["gtextFBold"] = (0xFF, 5), ["gtextFItalic"] = (0xFF, 4), ["fGtext"] = (0xFF, 14), ["fFilled"] = (0x1BF, 4), ["fLine"] = (0x1FF, 3), ["fBehindDocument"] = (0x3BF, 5), ["fHidden"] = (0x3BF, 1),
     };
 
     private int _left;
@@ -254,6 +257,12 @@ internal sealed class RtfShape
             return;
         }
 
+        if (name is "pVerticies" or "pSegmentInfo")
+        {
+            Art.Long[name == "pVerticies" ? 0x145 : 0x146] = List(value);
+            return;
+        }
+
         if (!long.TryParse(value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var wide))
         {
             return;
@@ -308,6 +317,42 @@ internal sealed class RtfShape
                     break;
             }
         }
+    }
+
+    /// <summary>Lists are written as the size of each part, how many there are, and the parts: 8;2;(0,0);(5,7).</summary>
+    private static byte[] List(string value)
+    {
+        var numbers = new List<int>();
+        foreach (var part in value.Split([';', ',', '(', ')', ' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Take(200_000))
+        {
+            numbers.Add(long.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? unchecked((int)number) : 0);
+        }
+
+        if (numbers.Count < 2 || numbers[0] is not (2 or 4 or 8))
+        {
+            return [];
+        }
+
+        var size = numbers[0];
+        var perPart = size == 2 ? 1 : 2;
+        var count = Math.Min(numbers.Count - 2, 0xFFFF * perPart) / perPart;
+        var bytes = new byte[6 + (count * size)];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)count);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), (ushort)count);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), (ushort)size);
+        for (var i = 0; i < count * perPart; i++)
+        {
+            if (size == 8)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(6 + (i * 4)), numbers[i + 2]);
+            }
+            else
+            {
+                BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(6 + (i * 2)), unchecked((short)numbers[i + 2]));
+            }
+        }
+
+        return bytes;
     }
 
     public void Picture(byte[]? bytes)

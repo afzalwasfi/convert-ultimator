@@ -60,6 +60,9 @@ internal sealed class ArtSettings
         return size == 0 ? default : (Math.Min(count, (bytes.Length - 6) / size), size, bytes[6..]);
     }
 
+    /// <summary>For files that name their settings instead of listing them.</summary>
+    public void Set(int name, uint value, ReadOnlyMemory<byte> more = default) => _own[name] = (value, more);
+
     public void Read(byte[] bytes, ArtRecord record)
     {
         var view = ArtRecords.View(bytes, record);
@@ -87,7 +90,7 @@ internal sealed class ArtSettings
         }
     }
 
-    private static readonly HashSet<int> Lists = [0x145, 0x146, 0x151, 0x152, 0x155, 0x156, 0x157, 0x197, 0x1CF, 0x383, 0x3A0];
+    public static readonly IReadOnlySet<int> Lists = new HashSet<int> { 0x145, 0x146, 0x151, 0x152, 0x155, 0x156, 0x157, 0x197, 0x1CF, 0x383, 0x3A0 };
 }
 
 /// <summary>A shape as the file has it. <see cref="ArtLook"/> tells what that looks like.</summary>

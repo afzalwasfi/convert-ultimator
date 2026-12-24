@@ -52,7 +52,8 @@ internal sealed class RtfReader
     private RtfFont _font = new();
     private int _styleNumber;
     private int _styleOutline;
-    private bool _isStyle;
+    private RtfStyle _style = new();
+    private bool _hasStyles;
     private List<RtfLevel> _levels = [];
     private RtfLevel _level = new();
     private int _listId;
@@ -579,7 +580,7 @@ internal sealed class RtfReader
             Place.Text => Destination(word) || TextWord(word, number, on),
             Place.Fonts => FontWord(word, number),
             Place.Colors => ColorWord(word, number),
-            Place.Styles or Place.Style => StyleWord(word, number),
+            Place.Styles or Place.Style => StyleWord(word, number, hasNumber),
             Place.Lists or Place.List or Place.Level => ListWord(word, number, hasNumber),
             Place.Uses or Place.Use or Place.OwnLevel => UseWord(word, number, hasNumber),
             Place.Info => InfoWord(word),
@@ -648,6 +649,11 @@ internal sealed class RtfReader
                 return true;
             case "stylesheet":
                 _group.Place = Place.Styles;
+                return true;
+            case "generator":
+                var program = new StringBuilder();
+                (_group.Place, _group.Words) = (Place.Words, program);
+                _group.End = _ => _hasStyles = program.ToString() is var made && (made.Contains("Office/", StringComparison.Ordinal) || made.Contains("Collabora", StringComparison.Ordinal)) && !made.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
                 return true;
             case "listtable":
                 _group.Place = Place.Lists;
@@ -758,7 +764,7 @@ internal sealed class RtfReader
                 return true;
             case "nonesttables" or "shprslt" or "filetbl" or "revtbl" or "rsidtbl" or "xe" or "tc" or "tcn" or "rxe" or "template" or "bkmkend" or "atnid" or "atnauthor" or "annotation" or "ftnsep" or "ftnsepc"
                 or "ftncn" or "aftnsep" or "aftnsepc" or "aftncn" or "private" or "comment" or "falt" or "panose" or "pntxta" or "pntxtb" or "mmathPict" or "objdata" or "objclass" or "objname" or "themedata"
-                or "colorschememapping" or "latentstyles" or "datastore" or "generator" or "userprops" or "xmlnstbl" or "wgrffmtfilter" or "defchp" or "defpap" or "docvar" or "mctrlPr":
+                or "colorschememapping" or "latentstyles" or "datastore" or "userprops" or "xmlnstbl" or "wgrffmtfilter" or "defchp" or "defpap" or "docvar" or "mctrlPr":
                 _group.Place = Place.Skip;
                 return true;
             default:
@@ -1198,37 +1204,36 @@ internal sealed class RtfReader
         return false;
     }
 
-    private bool StyleWord(string word, int number)
+    private bool StyleWord(string word, int number, bool hasNumber)
     {
         if (_group.Place == Place.Styles)
         {
             // Each style is a group in the group of them all.
             var name = new StringBuilder();
             (_group.Place, _group.Words) = (Place.Style, name);
-            (_styleNumber, _styleOutline, _isStyle) = (0, 9, true);
-            _group.End = _ =>
-            {
-                if (_isStyle)
-                {
-                    _tables.AddStyle(_styleNumber, name.ToString(), _styleOutline);
-                }
-            };
+            (_styleNumber, _styleOutline, _style) = (0, 9, new RtfStyle());
+            _group.End = _ => _tables.AddStyle(_styleNumber, name.ToString(), _styleOutline, _style);
         }
 
         switch (word)
         {
-            case "s":
+            case "s" or "cs" or "ts" or "ds":
                 _styleNumber = number;
-                break;
-            case "cs" or "ts" or "ds" or "tsrowd":
-                _isStyle = false;
+                return true;
+            case "sbasedon":
+                _style.Base = number;
+                return true;
+            case "keycode":
+                _group.Place = Place.Skip;
                 return true;
             case "outlinelevel":
                 _styleOutline = number;
                 break;
-            case "keycode":
-                _group.Place = Place.Skip;
-                break;
+        }
+
+        if (_style.Words.Count < 200)
+        {
+            _style.Words.Add((word, number, hasNumber));
         }
 
         return false;
@@ -1672,7 +1677,19 @@ internal sealed class RtfReader
                 return true;
         }
 
-        return LetterWord(word, number, on) || ParagraphWord(word, number, on) || TableWord(word, number, on) || _edge.Word(word, number, _tables) || PageWord(word, number, on);
+        if (_hasStyles && word is "s" or "cs")
+        {
+            // Word writes everything a style says again in the text, and goes by that alone. LibreOffice leaves it out.
+            foreach (var (own, value, has) in _tables.Words(number))
+            {
+                var isOn = !has || value != 0;
+                _ = LetterWord(own, value, isOn) || (word == "s" && (ParagraphWord(own, value, isOn) || _edge.Word(own, value, _tables)));
+            }
+
+            (_group.Way, _group.Script) = (0, 0);
+        }
+
+        return word is "cs" or "ts" or "ds" || LetterWord(word, number, on) || ParagraphWord(word, number, on) || TableWord(word, number, on) || _edge.Word(word, number, _tables) || PageWord(word, number, on);
     }
 
     private bool ParagraphWord(string word, int number, bool on)
@@ -1909,11 +1926,11 @@ internal sealed class RtfReader
 
         story.Text.Behind = state.Shade;
         var anchored = story.Blocks.TakeAnchored(state.Frame is { Placed: true } or { DropLines: > 0 } && state.Depth == 0 ? state.Frame : null);
-        var (name, heading) = _tables.Styles.GetValueOrDefault(state.Style, ("Normal", 0));
+        var named = _tables.Styles.GetValueOrDefault(state.Style);
         var paragraph = OldParagraphs.Make([.. anchored, .. pieces], state, story.Text.Look(letters), Math.Clamp(_tab, 20, 31680) / 20f) with
         {
-            Style = name,
-            Heading = heading > 0 ? heading : state.Outline is >= 0 and < 9 ? state.Outline + 1 : 0,
+            Style = named?.Name ?? "Normal",
+            Heading = named is { Heading: > 0 } ? named.Heading : state.Outline is >= 0 and < 9 ? state.Outline + 1 : 0,
             List = list,
             Names = [.. story.Names],
         };

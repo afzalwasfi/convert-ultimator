@@ -16,7 +16,7 @@ internal sealed class RtfTables
 
     public List<SKColor?> Colors { get; } = [];
 
-    public Dictionary<int, (string Name, int Heading)> Styles { get; } = [];
+    public Dictionary<int, RtfStyle> Styles { get; } = [];
 
     /// <summary>For letters without a font that says better.</summary>
     public int CodePage { get; set; } = 1252;
@@ -63,7 +63,7 @@ internal sealed class RtfTables
         }
     }
 
-    public void AddStyle(int number, string name, int outline)
+    public void AddStyle(int number, string name, int outline, RtfStyle style)
     {
         name = name.Trim().TrimEnd(';').Trim();
         if (name.Length == 0 || Styles.Count > Most)
@@ -82,7 +82,21 @@ internal sealed class RtfTables
             heading = outline + 1;
         }
 
-        Styles[number] = (name, heading);
+        (style.Name, style.Heading) = (name, heading);
+        Styles[number] = style;
+    }
+
+    /// <summary>What a style and those it is based on say, the oldest first.</summary>
+    public IEnumerable<(string Word, int Number, bool HasNumber)> Words(int style)
+    {
+        var chain = new List<RtfStyle>();
+        while (chain.Count < 20 && Styles.TryGetValue(style, out var next) && !chain.Contains(next))
+        {
+            chain.Add(next);
+            style = next.Base;
+        }
+
+        return chain.AsEnumerable().Reverse().SelectMany(s => s.Words);
     }
 
     public void AddList(int id, List<RtfLevel> levels)
@@ -126,6 +140,19 @@ internal sealed class RtfTables
         // A list that starts anew counts by itself; the numbers of lists are far from these.
         return (int.MinValue + use, levels);
     }
+}
+
+internal sealed class RtfStyle
+{
+    public string Name { get; set; } = "Normal";
+
+    /// <summary>1 to 9 for headings, 0 for text.</summary>
+    public int Heading { get; set; }
+
+    /// <summary>The number of the style it is based on.</summary>
+    public int Base { get; set; } = -1;
+
+    public List<(string Word, int Number, bool HasNumber)> Words { get; } = [];
 }
 
 internal sealed class RtfFont
