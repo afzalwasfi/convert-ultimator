@@ -51,4 +51,4 @@ Short and only where something changes: 120 ms for a press, 160 to 180 ms for th
 
 ## Words
 
-Sentence case, plain verbs, no jargon. A button names its result: "Convert 42 files", "Join 3 files into one PDF". That the originals are never changed is said once, under the choice of folder, and in the empty window.
+Sentence case, plain verbs, no jargon. A button names its result: "Convert 45 files", "Join 3 files into one PDF". That the originals are never changed is said once, under the choice of folder, and in the empty window.
