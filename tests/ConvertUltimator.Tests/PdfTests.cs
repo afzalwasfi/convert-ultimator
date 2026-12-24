@@ -334,6 +334,35 @@ public sealed class PdfTests : IDisposable
         Assert.Equal(99, again.GetPage(1).Width);
     }
 
+    [Fact]
+    public void Strings_keep_every_byte()
+    {
+        var hex = Convert.ToHexString([.. Enumerable.Range(0, 256).Select(i => (byte)i)]);
+        var octal = string.Concat(Enumerable.Range(0, 256).Select(i => "\\" + Convert.ToString(i, 8).PadLeft(3, '0')));
+        var path = PdfFixture.Raw(_folder, "bytes.pdf", $"<< /Type /Catalog /Pages 2 0 R /H <{hex}> /S ({octal}) >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] >>");
+        var files = new PdfObjects();
+        using var document = PdfDocument.Open(path);
+        var written = PdfObjects.Bytes(files.Add(document, Ct).Catalog.Data["S"]);
+        var expected = new List<byte>();
+        foreach (var b in Enumerable.Range(0, 256).Select(i => (byte)i))
+        {
+            expected.AddRange(b switch { (byte)'(' or (byte)')' or (byte)'\\' => [(byte)'\\', b], (byte)'\r' => "\\r"u8.ToArray(), _ => [b] });
+        }
+
+        Assert.Equal([(byte)'(', .. expected, (byte)')'], written);
+        Assert.Equal(written, PdfObjects.Bytes(files.Add(document, Ct).Catalog.Data["H"]));
+    }
+
+    [Fact]
+    public async Task Compressing_what_is_small_already_saves_nothing()
+    {
+        var (_, small) = await ConvertAsync("pdf", new ConvertOptions(Compress: true), Sample());
+        JobReport? last = null;
+        var engine = new ConversionEngine([new PdfConverter(NullAppLog.Instance)], NullAppLog.Instance, Path.Combine(_folder, "temp"));
+        await engine.RunAsync([new SourceFile(small, FileFormats.Get("pdf"), new FileInfo(small).Length)], null, new ConvertOptions(Compress: true), new OutputPlace(Path.Combine(_folder, "out")), r => last = r, Ct);
+        Assert.Equal(JobStage.AlreadySmall, last!.Stage);
+    }
+
     // ---- Scans ----
 
     [Fact]
