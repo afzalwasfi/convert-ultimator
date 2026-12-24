@@ -35,7 +35,7 @@ Three parts, top to bottom:
 2. **The lanes**, with the options beside them. Each kind of file is a lane with its own target format. One lane is open at a time and takes the room that is left, so every header stays in sight.
 3. **The deck**: the tape, what the batch adds up to, and the one main button, which says what it will do.
 
-Below 760 px the options take the place of the lanes and a button switches between them. Below 640 px the buttons go under the numbers. With large text the messages scroll away with the lanes, so the files keep their room.
+Below 780 px the options take the place of the lanes and a button switches between them. Below 640 px the buttons go under the numbers. With large text the messages scroll away with the lanes, so the files keep their room.
 
 ## The tape
 
