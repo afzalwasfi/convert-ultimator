@@ -247,7 +247,7 @@ internal static class SheetPrinter
             if (!full[i])
             {
                 var place = new SKRect(sizes.Left(page.Column), (float)sizes.Top(page.Row), sizes.Left(page.LastColumn + 1), (float)sizes.Top(page.LastRow + 1));
-                full[i] = sheet.Items.Exists(item => sizes.Place(item.Anchor).IntersectsWith(place));
+                full[i] = sheet.Items.Exists(item => SheetSizes.Reach(sizes.Place(item.Anchor))?.IntersectsWith(place) == true);
             }
         }
 

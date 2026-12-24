@@ -106,6 +106,9 @@ internal sealed class SheetSizes
             : new SKRect(left, top, Math.Max(left, Left(anchor.LastColumn) + Math.Min(anchor.LastX, Width(anchor.LastColumn))), Math.Max(top, (float)Top(anchor.LastRow) + Math.Min(anchor.LastY, Height(anchor.LastRow))));
     }
 
+    /// <summary>Where something can be seen: a level line has no height but still shows. Null for what has no size at all.</summary>
+    public static SKRect? Reach(SKRect place) => place is { Width: <= 0, Height: <= 0 } ? null : SKRect.Inflate(place, place.Width <= 0 ? 0.5f : 0, place.Height <= 0 ? 0.5f : 0);
+
     private void Extent(CancellationToken ct)
     {
         var (rows, columns, shownRows, shownColumns) = (0, 0, 0, 0);
