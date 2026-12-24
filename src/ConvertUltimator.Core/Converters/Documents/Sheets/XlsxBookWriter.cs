@@ -719,13 +719,13 @@ internal sealed class XlsxBookWriter
             var formulas = new List<string>();
             foreach (var formula in rule.Formulas)
             {
-                if (FormulaTree.Read(formula, _book, sheet, rule.Areas[0].Row) is { } node)
+                if (FormulaTree.Read(formula, _book, sheet, rule.Row) is { } node)
                 {
                     formulas.Add(FormulaTree.Write(node, NewName));
                 }
             }
 
-            var cell = CellUnits.Name(rule.Areas[0].Row, rule.Areas[0].Column);
+            var cell = CellUnits.Name(rule.Row, rule.Column);
             var words = rule.Text is { } looked ? FormulaTree.Write(new WordsNode(looked)) : null;
             var (type, made) = rule.Kind switch
             {
@@ -837,7 +837,7 @@ internal sealed class XlsxBookWriter
             var value = point.Value;
             if (point.Kind == PointKind.Formula)
             {
-                value = value is not null && FormulaTree.Read(value, _book, sheet, rule.Areas[0].Row) is { } node ? FormulaTree.Write(node, NewName) : "0";
+                value = value is not null && FormulaTree.Read(value, _book, sheet, rule.Row) is { } node ? FormulaTree.Write(node, NewName) : "0";
             }
 
             xml.WriteStartElement("cfvo");

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace ConvertUltimator.Core.Converters.Documents.Sheets;
@@ -164,110 +165,90 @@ internal static class OpenFormula
         }
     }
 
-    public static string FromExcel(string formula)
+    /// <param name="sheets">What each sheet is called in the new file.</param>
+    public static string Write(FormulaNode node, Func<string, string> sheets)
     {
-        // Places first, as they are the same to Excel wherever they stand.
-        var result = new StringBuilder("of:=");
-        var braces = 0;
-        for (var i = 0; i < formula.Length;)
-        {
-            var c = formula[i];
-            if (c == '"')
-            {
-                var end = formula.IndexOf('"', i + 1);
-                end = end < 0 ? formula.Length - 1 : end;
-                result.Append(formula, i, end - i + 1);
-                i = end + 1;
-            }
-            else if (c is '\'' or '$' || char.IsLetterOrDigit(c) || c is '_' or '\\')
-            {
-                var end = Word(formula, i);
-                var word = formula[i..end];
-                i = end;
-                if (i < formula.Length && formula[i] == '(')
-                {
-                    word = word.StartsWith("_xlfn.", StringComparison.OrdinalIgnoreCase) ? Newer + word[6..].Replace("_xlws.", string.Empty, StringComparison.OrdinalIgnoreCase) : Back.GetValueOrDefault(word, word);
-                }
-                else if (Reference(word, formula, ref i) is { } place)
-                {
-                    word = place;
-                }
-
-                result.Append(word);
-            }
-            else
-            {
-                braces += c == '{' ? 1 : c == '}' ? -1 : 0;
-                result.Append(c == ',' ? ';' : c == ';' && braces > 0 ? '|' : c);
-                i++;
-            }
-        }
-
-        return result.ToString();
+        var text = new StringBuilder();
+        Write(node, text, sheets, false);
+        return text.ToString();
     }
 
-    /// <summary>A name, number, or place with the sheet before it.</summary>
-    private static int Word(string text, int at)
+    private static void Write(FormulaNode node, StringBuilder text, Func<string, string> sheets, bool listed)
     {
-        while (at < text.Length)
+        switch (node)
         {
-            if (text[at] == '\'')
-            {
-                var end = text.IndexOf('\'', at + 1);
-                if (end < 0)
-                {
-                    return text.Length;
-                }
-
-                at = end + 1;
-            }
-            else if (char.IsLetterOrDigit(text[at]) || text[at] is '_' or '.' or '$' or '!' or '\\' || (text[at] == '#' && at > 0 && text[at - 1] == '!'))
-            {
-                at++;
-            }
-            else
-            {
+            case FlagNode flag:
+                text.Append(flag.Value ? "TRUE" : "FALSE").Append(listed ? string.Empty : "()");
                 break;
-            }
-        }
-
-        return at;
-    }
-
-    private static string? Reference(string word, string formula, ref int at)
-    {
-        var cut = word.LastIndexOf('!');
-        var sheet = cut < 0 ? null : word[..cut];
-        var cell = word[(cut + 1)..];
-        string? last = null;
-        if (at < formula.Length && formula[at] == ':')
-        {
-            var end = Word(formula, at + 1);
-            last = formula[(at + 1)..end];
-            if (sheet is null && last.Contains('!'))
-            {
-                // Sheet1:Sheet3!A1
-                var stop = last.LastIndexOf('!');
-                if (CellUnits.Area(last.AsSpan(stop + 1)) is null)
+            case PlaceNode place:
+                text.Append('[').Append(Place(place, sheets)).Append(']');
+                break;
+            case NameNode name:
+                text.Append(name.Sheet is null ? string.Empty : "$" + Quote(sheets(name.Sheet)) + ".").Append(name.Name);
+                break;
+            case ListNode list:
+                text.Append('{');
+                for (var r = 0; r < list.Rows.Count; r++)
                 {
-                    return null;
+                    text.Append(r == 0 ? string.Empty : "|");
+                    All(list.Rows[r], true);
                 }
 
-                at = end;
-                return "[$" + word + "." + last[(stop + 1)..] + ":$" + last[..stop] + "." + last[(stop + 1)..] + "]";
-            }
-
-            if (CellUnits.Area(cell + ":" + last) is null)
-            {
-                return null;
-            }
-
-            at = end;
-            return "[" + (sheet is null ? string.Empty : "$" + sheet) + "." + cell + ":." + last + "]";
+                text.Append('}');
+                break;
+            case CallNode call:
+                text.Append(call.Name.StartsWith("_xlfn.", StringComparison.OrdinalIgnoreCase) ? Newer + call.Name[6..].Replace("_xlws.", string.Empty, StringComparison.OrdinalIgnoreCase) : Back.GetValueOrDefault(call.Name, call.Name)).Append('(');
+                All(call.Values, false);
+                text.Append(')');
+                break;
+            case PairNode pair:
+                Write(pair.Left, text, sheets, false);
+                text.Append(pair.Sign switch { "," => "~", " " => "!", _ => pair.Sign });
+                Write(pair.Right, text, sheets, false);
+                break;
+            case SignNode { Sign: '%' } part:
+                Write(part.Inside, text, sheets, false);
+                text.Append('%');
+                break;
+            case SignNode sign:
+                text.Append(sign.Sign);
+                Write(sign.Inside, text, sheets, false);
+                break;
+            case BracketNode bracket:
+                text.Append('(');
+                Write(bracket.Inside, text, sheets, false);
+                text.Append(')');
+                break;
+            default:
+                text.Append(FormulaTree.Write(node));
+                break;
         }
 
-        return CellUnits.Area(cell) is null || cell.All(char.IsAsciiDigit) ? null : "[" + (sheet is null ? string.Empty : "$" + sheet) + "." + cell + "]";
+        void All(IReadOnlyList<FormulaNode> nodes, bool list)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                text.Append(i == 0 ? string.Empty : ";");
+                Write(nodes[i], text, sheets, list);
+            }
+        }
     }
+
+    /// <summary>"$Sheet1.$A$1:.$B$3", which stands in square brackets in formulas.</summary>
+    public static string Place(PlaceNode place, Func<string, string> sheets)
+    {
+        var (area, stays) = (place.Area, place.Stays);
+
+        // Whole rows and columns are written out, as every program knows that.
+        var first = Cell(area.Row, area.Column, stays.Row || place.WholeColumns, stays.Column || place.WholeRows);
+        var start = (place.Sheet is null ? string.Empty : "$" + Quote(sheets(place.Sheet))) + "." + first;
+        return place.Single ? start : start + ":" + (place.LastSheet is null ? string.Empty : "$" + Quote(sheets(place.LastSheet))) + "." + Cell(area.LastRow, area.LastColumn, stays.LastRow || place.WholeColumns, stays.LastColumn || place.WholeRows);
+
+        static string Cell(int row, int column, bool rowStays, bool columnStays) => (columnStays ? "$" : string.Empty) + CellUnits.ColumnName(column) + (rowStays ? "$" : string.Empty) + (row + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>"Sheet1.A5:Sheet1.O38"</summary>
+    public static string Place(string sheet, CellArea area) => $"{Quote(sheet)}.{CellUnits.Name(area.Row, area.Column)}:{Quote(sheet)}.{CellUnits.Name(area.LastRow, area.LastColumn)}";
 
     private static int Close(string text, int at)
     {

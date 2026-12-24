@@ -6,7 +6,8 @@ using SkiaSharp;
 namespace ConvertUltimator.Core.Converters.Documents.Sheets;
 
 /// <summary>Where something lies, in every way a file may want to have it. Offsets and sizes are points.</summary>
-internal readonly record struct Spot(int Row, int Column, float X, float Y, int LastRow, int LastColumn, float LastX, float LastY, float Width, float Height);
+/// <param name="Left">From the edge of the sheet.</param>
+internal readonly record struct Spot(int Row, int Column, float X, float Y, int LastRow, int LastColumn, float LastX, float LastY, float Width, float Height, float Left, double Top);
 
 /// <param name="Moves">It gets larger and smaller together with the cells under it.</param>
 /// <param name="Words">What can be read in it.</param>
@@ -24,20 +25,21 @@ internal static class SheetSaving
     public const int MostLetters = 32_767;
 
     /// <summary>Names Excel takes: short, without some signs, and each only once.</summary>
+    /// <param name="most">How long a name may be.</param>
     /// <returns>The new name for each sheet, in their order.</returns>
-    public static List<string> Names(Workbook book)
+    public static List<string> Names(Workbook book, int most = 31)
     {
         var names = new List<string>();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "History" };
         foreach (var sheet in book.Sheets)
         {
             var clean = new string([.. DocumentText.Clean(sheet.Name).Select(c => c is '[' or ']' or ':' or '*' or '?' or '/' or '\\' || char.IsControl(c) ? '_' : c)]).Trim().Trim('\'');
-            clean = clean.Length == 0 ? "Sheet" + (names.Count + 1) : Short(clean, 31);
+            clean = clean.Length == 0 ? "Sheet" + (names.Count + 1) : Short(clean, most);
             var name = clean;
             for (var n = 2; !taken.Add(name); n++)
             {
                 var end = $" ({n})";
-                name = Short(clean, 31 - end.Length) + end;
+                name = Short(clean, most - end.Length) + end;
             }
 
             names.Add(name);
@@ -58,8 +60,9 @@ internal static class SheetSaving
 
     /// <summary>Everything that lies over the cells, as pictures. Shapes and charts are drawn.</summary>
     /// <param name="known">The kinds of pictures the file can hold: png, jpeg, gif, bmp, tiff, emf, wmf.</param>
+    /// <param name="crops">Whether the file can say that only a part of a picture shows.</param>
     /// <param name="skip">Says which ones the writer keeps in a better way.</param>
-    public static IEnumerable<SavedPicture> Pictures(WorkSheet sheet, SheetSizes sizes, IReadOnlySet<string> known, Func<SheetItem, bool> skip, CancellationToken ct)
+    public static IEnumerable<SavedPicture> Pictures(WorkSheet sheet, SheetSizes sizes, IReadOnlySet<string> known, Func<SheetItem, bool> skip, CancellationToken ct, bool crops = true)
     {
         foreach (var item in sheet.Items.OrderBy(i => i.Layer))
         {
@@ -74,7 +77,7 @@ internal static class SheetSaving
             {
                 place = new SKRect(place.Left, place.Top, Math.Max(place.Right, place.Left + 0.5f), Math.Max(place.Bottom, place.Top + 0.5f));
                 var type = Type(picture.Bytes);
-                if (type is not null && known.Contains(type))
+                if (type is not null && known.Contains(type) && (crops || picture.Crop == default))
                 {
                     yield return new SavedPicture(picture.Bytes, type, At(sizes, place), picture.Crop, picture.Turn, picture.Anchor.LastRow >= 0, string.Empty);
                 }
@@ -91,7 +94,7 @@ internal static class SheetSaving
             {
                 // What would lie before the first cell is cut off by the files anyway.
                 place.Inflate(room, room);
-                yield return new SavedPicture(bytes, "png", At(sizes, place), default, item.Turn, item.Anchor.LastRow >= 0, SheetSaving.Short(Words(item), 1000));
+                yield return new SavedPicture(bytes, "png", At(sizes, place), default, item.Turn, item.Anchor.LastRow >= 0, Short(Words(item), 1000));
             }
         }
     }
@@ -102,7 +105,7 @@ internal static class SheetSaving
         var (row, y) = Find(place.Top, sizes.Rows, r => (float)sizes.Top(r), WorkSheet.MostRows);
         var (lastColumn, lastX) = Find(place.Right, sizes.Columns, c => sizes.Left(c), WorkSheet.MostColumns);
         var (lastRow, lastY) = Find(place.Bottom, sizes.Rows, r => (float)sizes.Top(r), WorkSheet.MostRows);
-        return new Spot(row, column, x, y, lastRow, lastColumn, lastX, lastY, place.Width, place.Height);
+        return new Spot(row, column, x, y, lastRow, lastColumn, lastX, lastY, place.Width, place.Height, place.Left, place.Top);
 
         static (int Index, float Left) Find(float at, int count, Func<int, float> edge, int most)
         {

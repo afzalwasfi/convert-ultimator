@@ -316,6 +316,11 @@ internal sealed record RulePoint(PointKind Kind, string? Value, SKColor Color = 
 /// <summary>Conditional formatting.</summary>
 internal sealed record Rule(RuleKind Kind, IReadOnlyList<CellArea> Areas, int Priority)
 {
+    /// <summary>Formulas in the rule are written for this row and column: the corner of everything it covers.</summary>
+    public int Row => Areas.Min(a => a.Row);
+
+    public int Column => Areas.Min(a => a.Column);
+
     public StylePatch? Patch { get; init; }
 
     public bool Stop { get; init; }

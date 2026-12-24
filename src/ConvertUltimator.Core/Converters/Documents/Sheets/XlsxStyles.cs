@@ -117,7 +117,8 @@ internal sealed class XlsxStyles
         return look;
     }
 
-    private static IEnumerable<XElement> Part(XElement? root, string name) => Child(root, name)?.Elements().Where(e => e.Name.LocalName != "extLst") ?? [];
+    private static IEnumerable<XElement> Part(XElement? root, string name) => Child(root, name)?.Elements()
+        .SelectMany(e => e.Name.LocalName == "AlternateContent" ? (Child(e, "Fallback") ?? Child(e, "Choice"))?.Elements() ?? [] : [e]).Where(e => e.Name.LocalName != "extLst") ?? [];
 
     private string Code(int id) => _codes.GetValueOrDefault(id) is { } own && id is not (14 or 22) ? own : NumberCode.FromId(id);
 
