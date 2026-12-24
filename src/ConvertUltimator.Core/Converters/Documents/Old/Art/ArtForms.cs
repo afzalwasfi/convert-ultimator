@@ -156,20 +156,15 @@ internal static class ArtForms
         if (form is { Usual: { } usual, Newer: { } newer })
         {
             var own = usual.Select((u, i) => (double)shape.Settings.Get(0x147 + i, (int)u)).ToArray();
-            if (!own.SequenceEqual(usual))
-            {
-                var less = Math.Max(0.01, Math.Min(width, height));
-                var values = newer(own, Math.Max(width, 0.01) / less, Math.Max(height, 0.01) / less);
-                handles = [];
-                for (var i = 0; i < values.Length; i++)
-                {
-                    handles[values.Length == 1 ? "adj" : "adj" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)] = values[i];
-                }
 
-                if (form.Name.StartsWith("bentConnector", StringComparison.Ordinal) || form.Name.StartsWith("curvedConnector", StringComparison.Ordinal))
-                {
-                    handles = values.Select((v, i) => (v, i)).ToDictionary(v => "adj" + (v.i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), v => v.v);
-                }
+            // Also without handles of its own: the usual places are not the same in newer files.
+            var less = Math.Max(0.01, Math.Min(width, height));
+            var values = newer(own, Math.Max(width, 0.01) / less, Math.Max(height, 0.01) / less);
+            var isConnector = form.Name.Contains("Connector", StringComparison.Ordinal);
+            handles = [];
+            for (var i = 0; i < values.Length; i++)
+            {
+                handles[values.Length == 1 && !isConnector ? "adj" : "adj" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)] = values[i];
             }
         }
 

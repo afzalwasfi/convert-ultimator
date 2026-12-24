@@ -185,9 +185,10 @@ internal sealed partial class DocxFlowWriter
         if (box)
         {
             // The text goes through the same steps as the rest and is taken from there.
-            var (from, before) = (Out.Length, _inBox);
-            _inBox = true;
+            var (from, before, room) = (Out.Length, _inBox, _room);
+            (_inBox, _room) = (true, piece.Width - piece.Padding.Left - piece.Padding.Right);
             Blocks(piece.Blocks, null, depth + 1);
+            _room = room;
             if (piece.Blocks[^1] is FlowTable)
             {
                 Paragraph(Small(), null, depth + 1);

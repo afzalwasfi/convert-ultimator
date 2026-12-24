@@ -65,6 +65,9 @@ internal sealed partial class DocxFlowWriter
     private readonly NumberKind _endKind;
     private Part _part;
     private int _drawings;
+
+    /// <summary>The width there is for a table.</summary>
+    private float _room;
     private int _footCount;
     private int _endCount;
     private bool _inBox;
@@ -202,7 +205,7 @@ internal sealed partial class DocxFlowWriter
             for (var i = 0; i < ListPlan.Most; i++)
             {
                 var level = plan.Levels[i];
-                text.Append(CultureInfo.InvariantCulture, $"<w:lvl w:ilvl=\"{i}\"><w:start w:val=\"{Math.Max(0, plan.Before[i] ?? level?.Start ?? 1)}\"/>");
+                text.Append(CultureInfo.InvariantCulture, $"<w:lvl w:ilvl=\"{i}\"><w:start w:val=\"{Math.Max(0, level?.Start ?? plan.Before[i] ?? 1)}\"/>");
                 if (level is null)
                 {
                     text.Append(CultureInfo.InvariantCulture, $"<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%{i + 1}.\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"{720 * (i + 1)}\" w:hanging=\"360\"/></w:pPr></w:lvl>");
@@ -264,6 +267,7 @@ internal sealed partial class DocxFlowWriter
             var section = FlowParts.WithRoom(sections[i], _flow.LargerGap, _ct);
             var properties = SectionOf(section, i > 0 ? sections[i - 1] : null);
             var last = i == sections.Count - 1;
+            _room = FlowParts.RoomOf(section);
             var blocks = section.Blocks;
             if (!last && (blocks.Count == 0 || blocks[^1] is not FlowParagraph))
             {
@@ -650,6 +654,11 @@ internal sealed partial class DocxFlowWriter
 
     private void Table(FlowTable table, int depth)
     {
+        if (table.Columns.Count == 0 || table.Columns.Any(c => c <= 0))
+        {
+            table = FlowParts.WithWidths(table, _room, _flow.LargerGap, _ct);
+        }
+
         Out.Append("<w:tbl><w:tblPr>");
         if (table.Float is { } place)
         {
@@ -761,7 +770,10 @@ internal sealed partial class DocxFlowWriter
             return;
         }
 
+        var room = _room;
+        _room = width - p.Left - p.Right;
         Blocks(cell.Blocks, null, depth + 1);
+        _room = room;
         if (cell.Blocks.Count == 0 || cell.Blocks[^1] is FlowTable)
         {
             Paragraph(cell.Blocks.Count == 0 ? new FlowParagraph([]) : Small(), null, depth);

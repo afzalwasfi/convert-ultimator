@@ -120,6 +120,8 @@ internal sealed class PptDeck
     /// <summary>Title slides are spared the date, footer and number.</summary>
     public bool TitlesAreBare { get; private set; }
 
+    public string Language { get; private set; } = "en-US";
+
     public float Width { get; private set; }
 
     public float Height { get; private set; }
@@ -199,7 +201,7 @@ internal sealed class PptDeck
             throw new ConversionException("This presentation has no slides.");
         }
 
-        return new Deck(Width, Height, result) { Title = _file.Title, Author = _file.Author };
+        return new Deck(Width, Height, result) { Title = _file.Title, Author = _file.Author, Language = Language };
     }
 
     public int Number(int slide) => _slideNumbers.GetValueOrDefault(slide, 1);
@@ -244,6 +246,10 @@ internal sealed class PptDeck
                 case 0xFA5:
                     paragraph = Try(() => ParagraphStyle.Read(_file.View(record), ref at)) ?? paragraph;
                     break;
+                case 0xFA9 when record.Length >= 6:
+                    var info = _file.View(record);
+                    Language = Spoken(info, 0) ?? Language;
+                    break;
                 case 0xFA3:
                     other = record;
                     break;
@@ -255,6 +261,21 @@ internal sealed class PptDeck
         if (other is { } style)
         {
             _styles[style.Number] = LevelStyles.Read(_file.View(style), style.Number, all);
+        }
+    }
+
+    /// <summary>The language in a record that also has spelling marks.</summary>
+    public static string? Spoken(ByteView view, int at)
+    {
+        var mask = view.U32(at);
+        var number = (mask & 2) == 0 ? 0 : (int)view.U16(at + 4 + ((mask & 1) != 0 ? 2 : 0));
+        try
+        {
+            return number is 0 or 0x400 ? null : CultureInfo.GetCultureInfo(number).Name;
+        }
+        catch (CultureNotFoundException)
+        {
+            return null;
         }
     }
 
@@ -280,10 +301,14 @@ internal sealed class PptDeck
                 continue;
             }
 
-            string target = string.Empty, place = string.Empty;
+            string target = string.Empty, place = string.Empty, words = string.Empty;
             foreach (var text in _file.Inside(record).Where(r => r.Kind == 0xFBA))
             {
-                if (text.Number == 1)
+                if (text.Number == 0)
+                {
+                    words = _file.Text(text);
+                }
+                else if (text.Number == 1)
                 {
                     target = _file.Text(text);
                 }
@@ -293,6 +318,8 @@ internal sealed class PptDeck
                 }
             }
 
+            // When the address is what the slide says, it is only stored once.
+            target = target.Length > 0 || place.Length > 0 ? target : words;
             _links[_file.View(id).U32(0)] = place.Length > 0 ? target + "#" + place : target;
         }
     }
@@ -325,6 +352,7 @@ internal sealed class PptDeck
             return To(number);
         }
 
+        link = link.Contains(':', StringComparison.Ordinal) ? link : link.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "http://" + link : link.Contains('@', StringComparison.Ordinal) ? "mailto:" + link : link;
         return Uri.TryCreate(link, UriKind.Absolute, out var address) && address.Scheme is "http" or "https" or "mailto" or "ftp" ? link : null;
     }
 
@@ -355,7 +383,7 @@ internal sealed class PptDeck
         }
 
         var today = (flags & 2) != 0;
-        return new Footers((flags & 1) != 0, (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0, today ? PptText.Date(view.I16(0)) : date, header, footer);
+        return new Footers((flags & 1) != 0, (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0, today ? PptText.Date(view.I16(0), Language) : date, header, footer);
     }
 
     /// <summary>The settings that PowerPoint 2000 added are hidden in "tags" with its name.</summary>
@@ -469,11 +497,6 @@ internal sealed class PptDeck
             Connect(shape, main);
         }
 
-        if (drawing.Background is { } back)
-        {
-            back.Settings.Master = Pictures.Usual;
-        }
-
         return _masters[id] = new PptMaster
         {
             Record = record,
@@ -487,10 +510,11 @@ internal sealed class PptDeck
         };
     }
 
-    /// <summary>Shapes take what they don't say from a shape of the master, if they name one, and then from the settings of the file.</summary>
+    /// <summary>Shapes take what they don't say from a shape of the master, if they name one.</summary>
+    /// <remarks>The settings that the file has for all drawings are only what the user's next shape would look like.</remarks>
     public void Connect(ArtShape shape, PptMaster? master)
     {
-        shape.Settings.Master = shape.Settings.Get(0x301) is { } id && master is not null && master.Shapes.TryGetValue((int)id, out var above) && above != shape ? above.Settings : Pictures.Usual;
+        shape.Settings.Master = shape.Settings.Get(0x301) is { } id && master is not null && master.Shapes.TryGetValue((int)id, out var above) && above != shape ? above.Settings : null;
     }
 
     public static readonly SKColor[] Usual = [SKColors.White, SKColors.Black, new(0x80, 0x80, 0x80), SKColors.Black, new(0xBB, 0xE0, 0xE3), new(0x33, 0x33, 0x99), new(0, 0x99, 0x99), new(0x99, 0xCC, 0)];

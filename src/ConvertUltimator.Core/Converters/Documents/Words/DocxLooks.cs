@@ -23,23 +23,13 @@ internal sealed class DocxLooks
 
     public DocxLooks(Flow flow)
     {
-        var groups = new Dictionary<string, List<FlowParagraph>>();
-        foreach (var paragraph in FlowParts.Paragraphs(flow))
-        {
-            var name = FlowParts.StyleOf(paragraph);
-            if (!groups.TryGetValue(name, out var group))
-            {
-                groups[name] = group = [];
-            }
-
-            group.Add(paragraph);
-        }
-
-        _normal = groups.Remove("Normal", out var plain) ? Make("Normal", "Normal", plain) : Usual(groups);
+        var styles = FlowParts.Styles(flow, p => string.Concat(Properties(p)));
+        _normal = Make("Normal", styles[0]);
         _styles["Normal"] = _normal;
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Normal" };
-        foreach (var (name, group) in groups)
+        foreach (var style in styles.Skip(1))
         {
+            var name = style.Name;
             var id = name.StartsWith("heading ", StringComparison.Ordinal) && name.Length == 9 ? "Heading" + name[8] : string.Concat(name.Where(char.IsAsciiLetterOrDigit));
             id = id.Length == 0 ? "Style" : id;
             for (var n = 2; !ids.Add(id); n++)
@@ -47,28 +37,13 @@ internal sealed class DocxLooks
                 id += n.ToString(CultureInfo.InvariantCulture);
             }
 
-            _styles[name] = Make(id, name, group);
+            _styles[name] = Make(id, style);
         }
     }
 
     public Style Find(FlowParagraph paragraph) => _styles.GetValueOrDefault(FlowParts.StyleOf(paragraph)) ?? _normal;
 
-    /// <summary>For files where every paragraph has a style of its own: letters as in most of the text.</summary>
-    private static Style Usual(Dictionary<string, List<FlowParagraph>> groups)
-    {
-        var most = groups.Values.OrderByDescending(g => g.Sum(p => p.Pieces.OfType<TextPiece>().Sum(t => t.Text.Length))).FirstOrDefault();
-        var look = most is null ? Look.Default : FlowParts.MainLook(most[0]);
-        return new Style("Normal", "Normal", Properties(new FlowParagraph([])), Letters(look), []);
-    }
-
-    private static Style Make(string id, string name, List<FlowParagraph> group)
-    {
-        // The most common look, and of equals the first. Large documents show it soon enough.
-        var some = group.Where(p => p.Pieces.Count > 0).Take(2000).DefaultIfEmpty(group[0]).ToList();
-        var paragraph = some.GroupBy(p => string.Concat(Properties(p))).MaxBy(g => g.Count())!.First();
-        var look = some.Select(FlowParts.MainLook).GroupBy(l => l).MaxBy(g => g.Count())!.Key;
-        return new Style(id, name, Properties(paragraph), Letters(look), paragraph.Setting.Tabs);
-    }
+    private static Style Make(string id, FlowParts.CommonStyle style) => new(id, style.Name, Properties(style.Paragraph), Letters(style.Look), style.Paragraph.Setting.Tabs);
 
     public StringBuilder Styles(string? language, string names)
     {

@@ -86,6 +86,13 @@ internal sealed class ArtSettings
                 more += part.Length;
             }
 
+            if ((name & 0x3F) == 0x3F && _own.TryGetValue(name & 0x3FFF, out var before))
+            {
+                // Yes and no settings, with the ones that count named in the upper half. A later list adds to the first.
+                var kept = (before.Value >> 16) & ~(value >> 16);
+                value |= (kept << 16) | (before.Value & kept);
+            }
+
             _own[name & 0x3FFF] = (value, part);
         }
     }

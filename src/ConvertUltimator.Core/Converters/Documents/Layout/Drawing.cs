@@ -1,4 +1,5 @@
 using ConvertUltimator.Core.Converters.Documents.TextFiles;
+using ConvertUltimator.Core.Converters.Images;
 using ImageMagick;
 using SkiaSharp;
 
@@ -21,6 +22,11 @@ internal abstract class Drawing
         if (Metafile.Load(bytes) is { } metafile)
         {
             return metafile;
+        }
+
+        if (IsSvg(bytes))
+        {
+            return Svg(bytes);
         }
 
         if (Pictures.Read(bytes) is not { } picture)
@@ -50,13 +56,44 @@ internal abstract class Drawing
         return image is null ? null : new Photo(image);
     }
 
-    private sealed class Photo(SKImage image) : Drawing
+    private static bool IsSvg(byte[] bytes)
+    {
+        var start = bytes.AsSpan(0, Math.Min(bytes.Length, 4096));
+        return start.TrimStart("\uFEFF \t\r\n"u8) is [(byte)'<', ..] && start.IndexOf("<svg"u8) >= 0;
+    }
+
+    /// <summary>Drawn large enough to stay sharp on paper.</summary>
+    private static Photo? Svg(byte[] bytes)
+    {
+        const int Wanted = 2000;
+        try
+        {
+            MagickSetup.Ensure();
+            var source = PictureSource.OpenSvg(bytes);
+            if (source.Width < 1 || source.Height < 1)
+            {
+                return null;
+            }
+
+            var scale = (double)Wanted / Math.Max(source.Width, source.Height);
+            var (width, height) = (Math.Max(1, (int)(source.Width * scale)), Math.Max(1, (int)(source.Height * scale)));
+            using var picture = source.Read(0, new PictureSize(width, height, width, height, true));
+            using var png = SKData.CreateCopy(picture.ToByteArray(MagickFormat.Png));
+            return SKImage.FromEncodedData(png) is { } image ? new Photo(image, source.Width / (float)image.Width) : null;
+        }
+        catch (Exception ex) when (ex is MagickException or ConversionException)
+        {
+            return null;
+        }
+    }
+
+    private sealed class Photo(SKImage image, float scale = 1) : Drawing
     {
         private const float PointsForPixel = 0.75f;
 
-        public override float Width => image.Width * PointsForPixel;
+        public override float Width => image.Width * scale * PointsForPixel;
 
-        public override float Height => image.Height * PointsForPixel;
+        public override float Height => image.Height * scale * PointsForPixel;
 
         public override void Draw(DrawnPage page, SKRect area) => page.Picture(image, area);
     }

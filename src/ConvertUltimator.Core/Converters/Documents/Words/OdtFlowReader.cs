@@ -22,6 +22,7 @@ internal sealed partial class OdtFlowReader
     private readonly Dictionary<string, XElement> _controls = [];
     private readonly bool _tabsFromIndent;
     private readonly bool _largerGap;
+    private readonly bool _gapAfterMark;
     private readonly OdtCounter _outline = new(0);
     private int _lists;
     private bool _evenAndOdd;
@@ -66,9 +67,10 @@ internal sealed partial class OdtFlowReader
             }
         }
 
-        // Only these two settings change where text goes. What a file doesn't say is as in new documents.
+        // Only these settings change where text goes. What a file doesn't say is as in new documents.
         var settings = zip.Xml("settings.xml")?.Root?.Descendants().Where(e => e.Name.LocalName == "config-item").ToLookup(e => e.Attr("name"), e => e.Value);
         _tabsFromIndent = settings?["TabsRelativeToIndent"].FirstOrDefault() != "false";
+        _gapAfterMark = settings?["NoGapAfterNoteNumber"].FirstOrDefault() != "true";
         _largerGap = settings?["AddParaTableSpacing"].FirstOrDefault() == "false";
     }
 

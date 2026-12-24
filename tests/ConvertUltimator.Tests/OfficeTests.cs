@@ -109,8 +109,8 @@ public abstract class OfficeTestBase : IDisposable
             Assert.Equal(FileFormats.Get(to).Id, picture.Format switch { MagickFormat.Jpeg => "jpg", var f => f.ToString().ToLowerInvariant() });
             if (kind == FormatGroup.Presentation)
             {
-                // 13.33 inches wide in PowerPoint, 11 in the OpenDocument sample.
-                Assert.Equal(from == "odp" ? (1654u, 930u) : (2000u, 1125u), (picture.Width, picture.Height));
+                // Both samples are 13.33 inches wide.
+                Assert.Equal((2000u, 1125u), (picture.Width, picture.Height));
                 using var pixels = picture.GetPixels();
                 var blue = pixels.GetPixel(20, 900).ToColor()!;
                 Assert.True(blue.B > 150 && blue.R < 80, blue.ToString());

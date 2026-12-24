@@ -264,7 +264,7 @@ internal sealed partial class OdtFlowReader
         }
 
         var parts = clip[5..].TrimEnd(')').Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(p => Points(p) ?? 0).ToList();
-        if (parts.Count != 4 || parts.All(p => Math.Abs(p) < 0.05f) || Size() is not { Width: > 0, Height: > 0 } size)
+        if (parts.Count != 4 || parts.All(p => Math.Abs(p) < 0.05f) || SizeOf(bytes) is not { Width: > 0, Height: > 0 } size)
         {
             return default;
         }
@@ -272,17 +272,20 @@ internal sealed partial class OdtFlowReader
         float Part(float cut, float of) => Math.Clamp(cut / of, -1, 0.98f);
         return new SKRect(Part(parts[3], size.Width), Part(parts[0], size.Height), Part(parts[1], size.Width), Part(parts[2], size.Height));
 
-        SKSize? Size()
-        {
-            using var codec = SKCodec.Create(new SKMemoryStream(bytes));
-            if (codec is null)
-            {
-                return Drawing.Load(bytes) is { } drawing ? new SKSize(drawing.Width, drawing.Height) : null;
-            }
+    }
 
-            var (across, down) = Dots(bytes);
-            return new SKSize(codec.Info.Width * 72 / across, codec.Info.Height * 72 / down);
+    /// <summary>The picture's own size in points, which cuts are measured in.</summary>
+    internal static SKSize? SizeOf(byte[] bytes)
+    {
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+        if (codec is null)
+        {
+            return Drawing.Load(bytes) is { } drawing ? new SKSize(drawing.Width, drawing.Height) : null;
         }
+
+        var (across, down) = Dots(bytes);
+        return new SKSize(codec.Info.Width * 72 / across, codec.Info.Height * 72 / down);
     }
 
     /// <summary>Dots to the inch as the picture says itself, or 96.</summary>

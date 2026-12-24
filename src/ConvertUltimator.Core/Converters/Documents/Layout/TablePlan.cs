@@ -16,8 +16,7 @@ internal sealed class TablePlan
     public TablePlan(FlowStrips strips, FlowTable table, float width, int depth)
     {
         _table = table;
-        var count = Math.Max(table.Columns.Count, table.Rows.Select(r => r.Skip + r.Cells.Sum(c => Math.Max(1, c.Columns))).DefaultIfEmpty(1).Max());
-        count = Math.Clamp(count, 1, 2000);
+        var count = Count(table);
         var columns = Fit(strips, table, count, width);
         _left = new float[count + 1];
         for (var i = 0; i < count; i++)
@@ -256,6 +255,12 @@ internal sealed class TablePlan
         Side.Right => free,
         _ => 0,
     };
+
+    private static int Count(FlowTable table) =>
+        Math.Clamp(Math.Max(table.Columns.Count, table.Rows.Select(r => r.Skip + r.Cells.Sum(c => Math.Max(1, c.Columns))).DefaultIfEmpty(1).Max()), 1, 2000);
+
+    /// <summary>The widths the columns come to in this much room.</summary>
+    public static float[] Widths(FlowStrips strips, FlowTable table, float room) => Fit(strips, table, Count(table), room);
 
     private static float[] Fit(FlowStrips strips, FlowTable table, int count, float room)
     {

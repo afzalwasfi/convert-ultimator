@@ -109,6 +109,49 @@ internal static class FlowParts
         return name is "Standard" or "Default Paragraph Style" || name.Equals("normal", StringComparison.OrdinalIgnoreCase) ? "Normal" : name.Length > 100 ? name[..100] : name;
     }
 
+    /// <param name="Paragraph">One that looks like most of the style.</param>
+    internal sealed record CommonStyle(string Name, FlowParagraph Paragraph, Look Look);
+
+    /// <summary>
+    /// The styles in use, "Normal" first. A <see cref="Flow"/> only knows how each paragraph ends up looking, so the most common look of a style becomes the style.
+    /// </summary>
+    /// <param name="key">The same for paragraphs that look the same.</param>
+    public static List<CommonStyle> Styles(Flow flow, Func<FlowParagraph, string> key)
+    {
+        var groups = new Dictionary<string, List<FlowParagraph>>();
+        foreach (var paragraph in Paragraphs(flow))
+        {
+            var name = StyleOf(paragraph);
+            if (!groups.TryGetValue(name, out var group))
+            {
+                groups[name] = group = [];
+            }
+
+            group.Add(paragraph);
+        }
+
+        CommonStyle normal;
+        if (groups.Remove("Normal", out var plain))
+        {
+            normal = Make("Normal", plain);
+        }
+        else
+        {
+            // Files where every paragraph has a style of its own: letters as in most of the text.
+            var most = groups.Values.MaxBy(g => g.Sum(p => p.Pieces.OfType<TextPiece>().Sum(t => t.Text.Length)));
+            normal = new CommonStyle("Normal", new FlowParagraph([]), most is null ? Look.Default : MainLook(most[0]));
+        }
+
+        return [normal, .. groups.Select(g => Make(g.Key, g.Value))];
+
+        CommonStyle Make(string name, List<FlowParagraph> group)
+        {
+            // Of equals the first. Large documents show it soon enough.
+            var some = group.Where(p => p.Pieces.Count > 0).Take(2000).DefaultIfEmpty(group[0]).ToList();
+            return new CommonStyle(name, some.GroupBy(key).MaxBy(g => g.Count())!.First(), some.GroupBy(MainLook).MaxBy(g => g.Count())!.Key);
+        }
+    }
+
     private static readonly ConditionalWeakTable<byte[], Stored> Known = [];
 
     /// <param name="Type">Such as "image/png". Empty when no program could show it.</param>
@@ -174,6 +217,16 @@ internal static class FlowParts
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }
+
+    /// <summary>The table with a width for each column, for formats that don't fit columns to what is in them.</summary>
+    public static FlowTable WithWidths(FlowTable table, float room, bool largerGap, CancellationToken ct)
+    {
+        var strips = new FlowStrips(new PageNumbers(1, 1, NumberKind.Decimal), 700, ct) { LargerGap = largerGap };
+        return table with { Columns = TablePlan.Widths(strips, table, Math.Max(20, room)) };
+    }
+
+    /// <summary>The width that text has in a section.</summary>
+    public static float RoomOf(Section section) => section.Columns.Count > 1 ? section.Columns[0].Width : section.PageWidth - section.Left - section.Right;
 
     /// <summary>The distance from the top of the page to the text where a header with a fixed gap pushes it down. Other formats have no such gap.</summary>
     public static Section WithRoom(Section section, bool largerGap, CancellationToken ct)
