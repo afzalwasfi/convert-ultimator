@@ -53,12 +53,12 @@ jobs:
       - name: Build
         run: dotnet build -c Release --no-restore
 
-      # The programs that the converters call, so that no test has to be skipped on Linux.
-      - name: Install FFmpeg and LibreOffice (Linux)
+      # FFmpeg so that no test has to be skipped on Linux, and fonts for the languages in the samples.
+      - name: Install FFmpeg and fonts (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get -q update
-          sudo apt-get -q -y install ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-core fonts-noto-cjk > /dev/null
+          sudo apt-get -q -y install ffmpeg fonts-noto-core fonts-noto-cjk > /dev/null
 
       # The Windows tests run with the FFmpeg that ships, fetched by the same script as in build.ps1.
       - name: Cache the FFmpeg download (Windows)
