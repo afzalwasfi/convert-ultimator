@@ -67,7 +67,7 @@ Animated GIFs also become MP4 or WebM. Other camera RAW files (CR2, CR3, NEF, AR
 
 ## Speed
 
-Measured on a laptop with an Intel Core i5-8250U (8 threads), while it was also doing other work:
+Measured times. Yours depend on your computer and your files:
 
 | Job | Time |
 | --- | --- |
