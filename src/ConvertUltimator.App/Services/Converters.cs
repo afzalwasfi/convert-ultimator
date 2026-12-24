@@ -1,5 +1,6 @@
 using ConvertUltimator.App.Services.Demo;
 using ConvertUltimator.Core;
+using ConvertUltimator.Core.Converters.Images;
 
 namespace ConvertUltimator.App.Services;
 
@@ -9,6 +10,9 @@ public static class Converters
     public static IReadOnlyList<IConverter> Create(bool demo, IAppLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
-        return demo ? DemoConverter.CreateSet() : [];
+        return demo ? DemoConverter.CreateSet() :
+        [
+            new ImageConverter(log),
+        ];
     }
 }

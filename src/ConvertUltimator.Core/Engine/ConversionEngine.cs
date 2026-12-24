@@ -35,6 +35,7 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
 {
     private readonly string _tempRoot = tempRoot ?? Path.Combine(Path.GetTempPath(), "ConvertUltimator");
     private readonly Lock _naming = new();
+    private int _cleaned;
 
     public IReadOnlyList<IConverter> Converters { get; } = converters;
 
@@ -67,6 +68,11 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
     /// <param name="report">Called from several threads.</param>
     public async Task RunAsync(IReadOnlyList<SourceFile> files, FileFormat? to, ConvertOptions options, OutputPlace place, Action<JobReport> report, CancellationToken ct)
     {
+        if (Interlocked.Exchange(ref _cleaned, 1) == 0)
+        {
+            _ = Task.Run(RemoveAbandoned, CancellationToken.None);
+        }
+
         if (options.MergeIntoOne && to is not null && files.Count > 1)
         {
             await MergeAsync(files, to, options, place, report, ct).ConfigureAwait(false);
@@ -202,7 +208,7 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
     {
         var source = Path.GetDirectoryName(Path.GetFullPath(file.Path))!;
         var target = source;
-        if (place.Folder is { } chosen)
+        if (place.Folder is { } folderChosen && Path.GetFullPath(folderChosen) is var chosen)
         {
             var below = file.Root is { } root ? Path.GetRelativePath(root, source) : ".";
             target = below == "." || below.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(below) ? chosen : Path.Combine(chosen, below);
@@ -234,6 +240,25 @@ public sealed class ConversionEngine(IReadOnlyList<IConverter> converters, IAppL
             }
 
             return folder;
+        }
+    }
+
+    /// <summary>A run that was killed can't tidy up after itself. A day is longer than any run that is still going.</summary>
+    internal void RemoveAbandoned()
+    {
+        try
+        {
+            foreach (var folder in Directory.Exists(_tempRoot) ? Directory.GetDirectories(_tempRoot) : [])
+            {
+                if (Guid.TryParseExact(Path.GetFileName(folder), "N", out _) && Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-1))
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warn($"{_tempRoot}: {ex.Message}");
         }
     }
 

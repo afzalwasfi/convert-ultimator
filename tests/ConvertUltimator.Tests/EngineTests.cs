@@ -133,6 +133,18 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void Only_old_folders_of_its_own_are_tidied()
+    {
+        var old = Directory.CreateDirectory(Path.Combine(_folder, Guid.NewGuid().ToString("N"))).FullName;
+        var fresh = Directory.CreateDirectory(Path.Combine(_folder, Guid.NewGuid().ToString("N"))).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(_folder, "something else")).FullName;
+        Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        Directory.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-2));
+        new ConversionEngine([], NullAppLog.Instance, _folder).RemoveAbandoned();
+        Assert.Equal((false, true, true), (Directory.Exists(old), Directory.Exists(fresh), Directory.Exists(other)));
+    }
+
+    [Fact]
     public async Task Stopping_leaves_nothing_behind()
     {
         using var stop = new CancellationTokenSource();

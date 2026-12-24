@@ -134,6 +134,7 @@ rm -rf "$publish_dir"
     -p:PublishSingleFile=true \
     -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:DebugType=none \
+    -p:PublishReadyToRun=true \
     -p:Version="$version" \
     -o "$publish_dir"
 

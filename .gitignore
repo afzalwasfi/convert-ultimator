@@ -485,3 +485,4 @@ dist/
 *.AppImage
 *.deb
 
+.impeccable/

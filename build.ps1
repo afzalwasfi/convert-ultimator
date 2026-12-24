@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds the Windows release of Convert Ultimator: tests, publish, installer, portable zip and checksums.
 
@@ -296,6 +296,8 @@ try {
         '-p:PublishSingleFile=true',
         '-p:IncludeNativeLibrariesForSelfExtract=true',
         '-p:DebugType=none',
+        # Compiled ahead of time, so the window opens faster.
+        '-p:PublishReadyToRun=true',
         "-p:Version=$Version",
         '-o', $PublishDir
     )
