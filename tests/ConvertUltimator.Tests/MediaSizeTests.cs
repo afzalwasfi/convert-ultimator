@@ -41,11 +41,16 @@ public sealed class MediaSizeTests(MediaClips clips) : MediaTestBase(clips)
     public async Task Compressing_what_is_already_small_changes_nothing()
     {
         await Clips.ClipAsync("clip.mp4");
-        var source = await Clips.MakeAsync(Clips.Free("small.mp4"), [.. Picture("160x120"), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "42"]);
+        var source = await Clips.MakeAsync(Clips.Free("small.mp4"), [.. Picture("160x120"), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "42", "-metadata", "title=Private"]);
         var last = new List<JobReport>();
         await new ConversionEngine([Clips.Converter], NullAppLog.Instance, Path.Combine(Path.GetDirectoryName(source)!, "temp")).RunAsync(
             [new SourceFile(source, FileFormats.Get("mp4"), 1)], null, new ConvertOptions(Compress: true), new OutputPlace(null), last.Add, TestContext.Current.CancellationToken);
         Assert.Equal(JobStage.AlreadySmall, last[^1].Stage);
+
+        // Private details are removed all the same, without touching the picture.
+        var (clean, _) = await Clips.ConvertAsync(source, "mp4", new ConvertOptions(Compress: true, RemoveMetadata: true));
+        Assert.DoesNotContain("Private", await Clips.DescribeAsync(clean), StringComparison.Ordinal);
+        await SameAsync(source, clean, "0:v");
     }
 
     [Theory]

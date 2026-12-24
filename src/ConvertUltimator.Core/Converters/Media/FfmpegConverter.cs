@@ -169,6 +169,12 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
 
         if (job.SameFormat && options.Resize == ResizeMode.None && job.OutputBytes > job.SourceBytes * 0.95)
         {
+            if (options.RemoveMetadata)
+            {
+                // The details still have to go, just without encoding again.
+                return await RunPlanAsync(job, options with { Compress = false }, ct).ConfigureAwait(false);
+            }
+
             // Not worth losing quality for. The engine sees the same size and tells the user it is already small.
             File.Copy(job.Request.Input, job.Request.Output, overwrite: true);
         }
