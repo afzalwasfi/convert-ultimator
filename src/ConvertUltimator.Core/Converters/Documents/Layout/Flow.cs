@@ -230,6 +230,20 @@ internal sealed record FloatPiece(float Width, float Height) : Piece
 
     /// <summary>The box becomes as high as its text.</summary>
     public bool Grows { get; init; }
+
+    /// <summary>It stands in the text like a letter; its place and <see cref="Wrap"/> mean nothing then.</summary>
+    public bool InLine { get; init; }
+
+    /// <summary>The DrawingML name of its form, such as "ellipse" or "line", so that it can be written again. Null for a plain box.</summary>
+    public string? Preset { get; init; }
+
+    /// <summary>The form is mirrored: for lines that go up instead of down.</summary>
+    public bool FlipX { get; init; }
+
+    public bool FlipY { get; init; }
+
+    /// <summary>Things that move and turn with it. <see cref="X"/> and <see cref="Y"/> of each count from its top left corner.</summary>
+    public IReadOnlyList<FloatPiece> Parts { get; init; } = [];
 }
 
 internal enum Reference
