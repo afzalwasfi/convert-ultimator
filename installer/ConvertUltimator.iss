@@ -3,7 +3,7 @@
 ; Built by build.ps1, which passes:
 ;   /DAppVersion=1.2.3            version shown to the user
 ;   /DAppVersionNumeric=1.2.3     numeric version for the file version resource
-;   /DPublishDir=<abs path>       output of "dotnet publish -r win-x64"
+;   /DPublishDir=<abs path>       output of "dotnet publish -r win-x64", with FFmpeg in ffmpeg\
 ;
 ; Manual build from the repository root after publishing:
 ;   ISCC.exe /DAppVersion=1.0.0 installer\ConvertUltimator.iss
@@ -59,6 +59,10 @@ LicenseFile=..\LICENSE
 
 Compression=lzma2/ultra64
 SolidCompression=yes
+; ffmpeg.exe and ffprobe.exe are 110 MB each and nearly the same inside. The dictionary has to reach
+; from one to the other, which makes the setup 25 MB smaller. Compressing with it needs a 64-bit process.
+LZMADictionarySize=131072
+LZMAUseSeparateProcess=yes
 OutputDir=..\dist
 OutputBaseFilename=ConvertUltimator-Setup-{#AppVersion}-win-x64
 

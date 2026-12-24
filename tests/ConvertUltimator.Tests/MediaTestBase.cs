@@ -68,7 +68,7 @@ public abstract class MediaTestBase(MediaClips clips)
 
     private protected async Task<double> SimilarityAsync(string a, string b)
     {
-        var log = await Clips.Runner.RunAsync(Clips.Setup.Find()!.Ffmpeg, ["-hide_banner", "-nostdin", "-i", a, "-i", b, "-lavfi", "[0:v]settb=AVTB,setpts=N[x];[1:v]settb=AVTB,setpts=N[y];[x][y]ssim", "-f", "null", "-"], TimeSpan.FromMinutes(1), CancellationToken.None);
+        var log = await Clips.Runner.RunAsync(Clips.Tools.Ffmpeg, ["-hide_banner", "-nostdin", "-i", a, "-i", b, "-lavfi", "[0:v]settb=AVTB,setpts=N[x];[1:v]settb=AVTB,setpts=N[y];[x][y]ssim", "-f", "null", "-"], TimeSpan.FromMinutes(1), CancellationToken.None);
         var text = log.StandardError[(log.StandardError.LastIndexOf("All:", StringComparison.Ordinal) + 4)..];
         return double.Parse(text[..text.IndexOf(' ', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture);
     }

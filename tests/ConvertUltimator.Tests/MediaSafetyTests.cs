@@ -37,7 +37,7 @@ public sealed class MediaSafetyTests(MediaClips clips) : MediaTestBase(clips)
         Assert.Contains("isn't a real", await Refused(trap, kind == "concat" ? "wav" : "webm"), StringComparison.Ordinal);
     }
 
-    /// <summary>FFmpeg 9.1 already refuses these without help; older ones on a user's PC may not.</summary>
+    /// <summary>FFmpeg 9.1 already refuses these without help; older ones that a Linux system brings may not.</summary>
     [Theory]
     [InlineData("a.mp4")]
     [InlineData("a.avi")]
@@ -60,7 +60,7 @@ public sealed class MediaSafetyTests(MediaClips clips) : MediaTestBase(clips)
         var spy = new Spy(Clips.Runner);
         var output = Clips.Free("result.gif");
         var work = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(output)!, "work")).FullName;
-        await new FfmpegConverter(spy, NullAppLog.Instance, Clips.Setup).ConvertAsync(
+        await new FfmpegConverter(spy, NullAppLog.Instance, Clips.Finder).ConvertAsync(
             new ConversionRequest([clip], FileFormats.Get("mp4"), FileFormats.Get("gif"), output, work, new ConvertOptions()), new Seen(), TestContext.Current.CancellationToken);
         Assert.Equal(3, spy.Calls.Count);
         Assert.All(spy.Calls, call =>
@@ -91,7 +91,7 @@ public sealed class MediaSafetyTests(MediaClips clips) : MediaTestBase(clips)
     {
         var clip = await Clips.ClipAsync("clip.mp4");
         var output = Clips.Free("result.mkv");
-        var converting = new FfmpegConverter(new Forgetful(Clips.Runner, times), NullAppLog.Instance, Clips.Setup).ConvertAsync(
+        var converting = new FfmpegConverter(new Forgetful(Clips.Runner, times), NullAppLog.Instance, Clips.Finder).ConvertAsync(
             new ConversionRequest([clip], FileFormats.Get("mp4"), FileFormats.Get("mkv"), output, Path.GetDirectoryName(output)!, new ConvertOptions()), new Seen(), TestContext.Current.CancellationToken);
         Assert.Equal(message, (await Record.ExceptionAsync(() => converting))?.Message);
     }

@@ -33,14 +33,13 @@ Get the files from the [latest release](https://github.com/afzalwasfi/convert-ul
 
 Windows may say "Windows protected your PC", because the installer isn't code-signed. Compare the file with `SHA256SUMS.txt` from the same release, then choose **More info** and **Run anyway**.
 
-Pictures, PDFs and most text and table files work straight away. Two kinds of files need another free program:
+Video, audio, pictures, PDFs and most text and table files work straight away. One kind of files needs another free program:
 
 | Files | Program | Windows | Linux |
 | --- | --- | --- | --- |
-| Video and audio | [FFmpeg](https://ffmpeg.org) | **Set up** button, 119 MB | Installed with the `.deb`; otherwise from your package manager |
 | Old and OpenDocument office files, presentations, and making PDFs from documents | [LibreOffice](https://www.libreoffice.org) | **Set up** button, about 350 MB | Suggested by the `.deb`; otherwise from your package manager |
 
-The app asks before it sets anything up, and finds the programs by itself if you already have them.
+The app asks before it sets anything up, and finds the program by itself if you already have it.
 
 ## What it does
 
@@ -97,7 +96,7 @@ convert-ultimator formats heic
 ## Your files
 
 - Originals are only read. Results get a free name, such as `photo (2).jpg`, so nothing is overwritten.
-- Everything runs on your computer. The app goes online only when you ask it to set up FFmpeg or LibreOffice.
+- Everything runs on your computer. The app goes online only when you ask it to set up LibreOffice.
 - Files are treated as untrusted: the converters are set up not to load other files or web pages that a document or picture points to. Passwords aren't bypassed; a locked file is reported as locked.
 
 ## Build it yourself
@@ -115,4 +114,4 @@ dotnet run --project src/ConvertUltimator.App
 
 ## License
 
-[MIT](LICENSE). The libraries it uses are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+[MIT](LICENSE). The libraries it uses are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Video and audio are converted by [FFmpeg](https://ffmpeg.org), a separate program under the GNU GPL that comes with the app; the same file says where its source is.

@@ -60,9 +60,21 @@ jobs:
           sudo apt-get -q update
           sudo apt-get -q -y install ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-noto-core > /dev/null
 
-      - name: Install FFmpeg (Windows)
+      # The Windows tests run with the FFmpeg that ships, fetched by the same script as in build.ps1.
+      - name: Cache the FFmpeg download (Windows)
         if: runner.os == 'Windows'
-        run: choco install ffmpeg --yes --no-progress
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ffmpeg/*.zip
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/windows/get-ffmpeg.ps1') }}
+
+      # With CU_TEST_FFMPEG set, a missing copy fails the media tests instead of skipping them.
+      - name: Get FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./packaging/windows/get-ffmpeg.ps1 -Destination artifacts/ffmpeg/win-x64
+          "CU_TEST_FFMPEG=$PWD\artifacts\ffmpeg\win-x64" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       # dotnet test exits non-zero when any test fails, which fails the job.
       - name: Test
@@ -84,6 +96,12 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Cache the FFmpeg download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ffmpeg/*.tar.xz
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('packaging/linux/get-ffmpeg.sh') }}
+
       - name: Build .deb and AppImage
         run: bash packaging/linux/build-linux.sh
 
@@ -101,8 +119,9 @@ jobs:
       - name: Convert real files with the installed package
         run: bash tests/linux/e2e.sh convert-ultimator
 
+      # The .deb has installed the system's FFmpeg, so it is hidden here: the AppImage has to use its own.
       - name: Convert real files with the AppImage
-        run: APPIMAGE_EXTRACT_AND_RUN=1 bash tests/linux/e2e.sh "$(ls "$PWD"/dist/*.AppImage)"
+        run: HIDE_FFMPEG=1 APPIMAGE_EXTRACT_AND_RUN=1 bash tests/linux/e2e.sh "$(ls "$PWD"/dist/*.AppImage)"
 
       - name: Keep the pictures
         if: always()
