@@ -12,6 +12,8 @@ A desktop app, not a website: C# on .NET 10 with Avalonia 12 (Fluent2 theme) for
 
 ## Users
 
+Assumed from the project brief, not from research with users.
+
 People with a pile of files in the wrong format or size: photos from a phone that a website refuses, videos too large to send, a folder of Word files that must become PDFs. They want it done once, for all the files, without learning what a codec is.
 
 ## Product Purpose

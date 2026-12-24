@@ -33,11 +33,7 @@ internal static class ScreenshotRunner
             await DriveAsync(window, vm, options.ScreenshotState, demo?.Paths ?? options.Files);
 
             // Running is caught in the act; everything else gets time to settle and load its pictures.
-            await Task.Delay(options.ScreenshotState == ScreenshotState.Running ? 60 : 900);
-            while (Thumbnails.Busy > 0 && options.ScreenshotState != ScreenshotState.Running)
-            {
-                await Task.Delay(100);
-            }
+            await (options.ScreenshotState == ScreenshotState.Running ? Task.Delay(60) : SettleAsync());
             Capture(window, options.ScreenshotPath!);
 
             // Ended properly, a run leaves nothing in the temporary folder.
@@ -57,6 +53,17 @@ internal static class ScreenshotRunner
         finally
         {
             watchdog.Stop();
+        }
+    }
+
+    /// <summary>Waits until everything is drawn and no preview has been loading for a while, also on a busy computer.</summary>
+    private static async Task SettleAsync()
+    {
+        for (var calm = 0; calm < 8; calm++)
+        {
+            await Task.Delay(120);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            calm = Thumbnails.Busy > 0 ? -1 : calm;
         }
     }
 
@@ -122,12 +129,7 @@ internal static class ScreenshotRunner
                 break;
             case ScreenshotState.Running or ScreenshotState.Stopped:
                 // Let the pictures load first.
-                await Task.Delay(900);
-                while (Thumbnails.Busy > 0)
-                {
-                    await Task.Delay(100);
-                }
-
+                await SettleAsync();
                 var run = vm.StartAsync();
                 while (vm.Totals.Finished < 27 && !run.IsCompleted)
                 {
