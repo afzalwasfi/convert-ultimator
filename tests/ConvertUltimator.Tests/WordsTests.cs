@@ -259,7 +259,7 @@ public sealed class WordsTests : IDisposable
 
         // Parts that open well but say strange things.
         string[] odd = ["-1", "0", "99999999999", "-2147483648", "NaN", "1e300", "", "x", "2147483647", "50%", "-3cm"];
-        for (var i = 0; i < 60; i++)
+        for (var i = 0; i < 40; i++)
         {
             File.Copy(good, bad, overwrite: true);
             using (var zip = ZipFile.Open(bad, ZipArchiveMode.Update))

@@ -86,7 +86,7 @@ internal sealed partial class OdtFlowWriter
         Add("styles.xml", new StringBuilder($"<office:document-styles {Names}>").Append(fonts).Append("<office:styles>").Append(styles).Append("</office:styles><office:automatic-styles>").Append(_layouts).Append(_pages.Text).Append("</office:automatic-styles><office:master-styles>").Append(_masters).Append("</office:master-styles></office:document-styles>"));
         Add("settings.xml", new StringBuilder($"<office:document-settings {Names}><office:settings><config:config-item-set config:name=\"ooo:configuration-settings\">")
             .Append(Setting("AddParaTableSpacing", !_flow.LargerGap)).Append(Setting("AddParaTableSpacingAtStart", true)).Append(Setting("TabsRelativeToIndent", true)).Append(Setting("NoGapAfterNoteNumber", true)).Append(Setting("AddParaSpacingToTableCells", true)).Append(Setting("AddParaLineSpacingToTableCells", true))
-            .Append(Setting("AddExternalLeading", true)).Append(Setting("AddVerticalFrameOffsets", true)).Append(Setting("PropLineSpacingShrinksFirstLine", true)).Append(Setting("CollapseEmptyCellPara", true))
+            .Append(Setting("AddExternalLeading", true)).Append(Setting("AddVerticalFrameOffsets", true)).Append(Setting("PropLineSpacingShrinksFirstLine", true)).Append(Setting("CollapseEmptyCellPara", true)).Append(Setting("ContinuousEndnotes", true))
             .Append(Setting("UseFormerLineSpacing", false)).Append(Setting("UseFormerObjectPositioning", false)).Append(Setting("UseFormerTextWrapping", false)).Append(Setting("UseOldNumbering", false)).Append(Setting("UseOldPrinterMetrics", false))
             .Append("</config:config-item-set></office:settings></office:document-settings>"));
         Add("meta.xml", new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"<office:document-meta {Names}><office:meta><meta:generator>Convert Ultimator</meta:generator><dc:title>{Escape(_flow.Title ?? title)}</dc:title><meta:initial-creator>{Escape(_flow.Author ?? string.Empty)}</meta:initial-creator><dc:creator>{Escape(_flow.Author ?? string.Empty)}</dc:creator><meta:creation-date>{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}</meta:creation-date></office:meta></office:document-meta>")));
@@ -121,7 +121,8 @@ internal sealed partial class OdtFlowWriter
     {
         var raised = " style:text-position=\"super 58%\"";
         string Of(Look? mark) => mark is null or { Script: Script.Super } ? raised : string.Empty;
-        return $"<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote anchor\" style:family=\"text\"><style:text-properties{raised}/></style:style><style:style style:name=\"Endnote_20_anchor\" style:display-name=\"Endnote anchor\" style:family=\"text\"><style:text-properties{raised}/></style:style>"
+        return "<style:style style:name=\"Internet_20_link\" style:display-name=\"Internet link\" style:family=\"text\"/>"
+            + $"<style:style style:name=\"Footnote_20_anchor\" style:display-name=\"Footnote anchor\" style:family=\"text\"><style:text-properties{raised}/></style:style><style:style style:name=\"Endnote_20_anchor\" style:display-name=\"Endnote anchor\" style:family=\"text\"><style:text-properties{raised}/></style:style>"
             + $"<style:style style:name=\"Footnote_20_Symbol\" style:display-name=\"Footnote Symbol\" style:family=\"text\"><style:text-properties{Of(_footMark)}/></style:style><style:style style:name=\"Endnote_20_Symbol\" style:display-name=\"Endnote Symbol\" style:family=\"text\"><style:text-properties{Of(_endMark)}/></style:style>"
             + $"<text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"Footnote_20_Symbol\" text:citation-body-style-name=\"Footnote_20_anchor\" style:num-format=\"{Format(_footKind)}\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>"
             + $"<text:notes-configuration text:note-class=\"endnote\" text:citation-style-name=\"Endnote_20_Symbol\" text:citation-body-style-name=\"Endnote_20_anchor\" style:num-format=\"{Format(_endKind)}\" text:start-value=\"0\"/>";
@@ -483,7 +484,7 @@ internal sealed partial class OdtFlowWriter
             {
                 _out.Append(line.Link is null ? string.Empty : "</text:a>");
                 line.Link = link;
-                _out.Append(link is null ? string.Empty : $"<text:a xlink:type=\"simple\" xlink:href=\"{Escape(link)}\">");
+                _out.Append(link is null ? string.Empty : $"<text:a text:style-name=\"Internet_20_link\" text:visited-style-name=\"Internet_20_link\" xlink:type=\"simple\" xlink:href=\"{Escape(link)}\">");
             }
 
             Write(piece, style, line, depth);
