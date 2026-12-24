@@ -365,7 +365,7 @@ internal sealed partial class OfficeQueue(IProcessRunner runner, IAppLog log, st
         }
 
         log.Warn($"LibreOffice left {left.Count} of {items.Count} files. Exit code {result?.ExitCode}. {result?.StandardError.Trim()}");
-        if (result?.ExitCode == 0 && Refused().Count(result.StandardError + result.StandardOutput) >= left.Count)
+        if (result?.ExitCode is 0 or 1 && Refused().Count(result.StandardError + result.StandardOutput) >= left.Count)
         {
             // It looked at all of them and said no; trying again would give the same answer.
             left.ForEach(Refuse);

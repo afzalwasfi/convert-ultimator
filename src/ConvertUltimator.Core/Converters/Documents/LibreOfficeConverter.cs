@@ -31,6 +31,8 @@ public sealed class LibreOfficeConverter(IProcessRunner runner, IAppLog log, Fun
 
     private readonly OfficeQueue _queue = new(runner, log, dataFolder ?? DefaultFolder);
     private readonly Func<OfficeProgram?> _locate = locate ?? OfficeLocator.Find;
+    private readonly PdfConverter _pdf = new(log);
+    private readonly SemaphoreSlim _drawing = new(new PdfConverter(log).MaxParallel);
     private readonly Lock _finding = new();
     private OfficeProgram? _program;
     private long _nextLook;
@@ -96,9 +98,23 @@ public sealed class LibreOfficeConverter(IProcessRunner runner, IAppLog log, Fun
         return after switch
         {
             null => new ConversionOutput([request.Output]),
-            "pdf" => await new PdfConverter(log).ConvertAsync(request with { Inputs = [middle], From = FileFormats.Get("pdf") }, new Part(progress, 0.8, 1), ct).ConfigureAwait(false),
+            "pdf" => await DrawAsync(request with { Inputs = [middle], From = FileFormats.Get("pdf") }, new Part(progress, 0.8, 1), ct).ConfigureAwait(false),
             _ => TextConverter.Convert(middle, FileFormats.Get(after), request.To, request.Output, request.WorkFolder, ct, Path.GetFileNameWithoutExtension(request.Input)),
         };
+    }
+
+    /// <summary>Many files wait for LibreOffice at once, but pages take real memory while they are drawn.</summary>
+    private async Task<ConversionOutput> DrawAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
+    {
+        await _drawing.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await _pdf.ConvertAsync(request, progress, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _drawing.Release();
+        }
     }
 
     public ValueTask DisposeAsync() => _queue.DisposeAsync();

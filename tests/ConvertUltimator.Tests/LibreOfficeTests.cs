@@ -301,15 +301,20 @@ public sealed class LibreOfficeTests(OfficeRuns runs) : IClassFixture<OfficeRuns
             Assert.Contains("hello", (await Words(output)).Text, StringComparison.Ordinal);
 
             // The picture is red; LibreOffice's own replacement isn't.
-var shot = (await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), output, "png", folder)).Outputs[0];
-            using var picture = SKBitmap.Decode(shot);
-            Assert.DoesNotContain(picture.Pixels, p => p.Red > 180 && p.Green < 90 && p.Blue < 90);
+            Assert.False(await HasRed(output));
         }
 
         // The same page does fetch its background with an ordinary profile, so this test would notice.
         var open = Directory.CreateDirectory(Path.Combine(runs.Data, "open")).FullName;
-        await new ProcessRunner().RunAsync(runs.Program!.FileName, [.. runs.Program.Prefix, "-env:UserInstallation=" + new Uri(open).AbsoluteUri, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", folder, word], TimeSpan.FromSeconds(60), Ct);
+        await new ProcessRunner().RunAsync(runs.Program!.FileName, [.. runs.Program.Prefix, "-env:UserInstallation=" + new Uri(open).AbsoluteUri, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", folder, word, file], TimeSpan.FromSeconds(60), Ct);
         Assert.True(visits > 0, "The check itself no longer works.");
+        Assert.True(await HasRed(Path.Combine(folder, "file.pdf")), "The check itself no longer works.");
+
+        async Task<bool> HasRed(string pdf)
+        {
+            using var picture = SKBitmap.Decode((await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), pdf, "png", folder)).Outputs[0]);
+            return picture.Pixels.Any(p => p.Red > 180 && p.Green < 90 && p.Blue < 90);
+        }
     }
 
     [Fact]
@@ -371,10 +376,34 @@ var shot = (await OfficeSamples.Convert(new PdfConverter(NullAppLog.Instance), o
     {
         Need();
         var source = await runs.Source("pptx");
-        var fit = await OfficeSamples.Convert(runs.Main, source, "jpg", runs.Folder, new ConvertOptions(Resize: ResizeMode.Fit, Width: 800));
+        var fit = await OfficeSamples.Convert(runs.Main, source, "jpg", runs.Folder, new ConvertOptions(Resize: ResizeMode.Fit, Width: 800, Quality: 60));
         var fill = await OfficeSamples.Convert(runs.Main, source, "png", runs.Folder, new ConvertOptions(Resize: ResizeMode.Fill, Width: 500, Height: 500));
         var (a, b) = (new MagickImageInfo(fit.Outputs[0]), new MagickImageInfo(fill.Outputs[0]));
         Assert.Equal((800u, 450u, 500u, 500u), (a.Width, a.Height, b.Width, b.Height));
+    }
+
+    [Fact]
+    public async Task A_smaller_PDF_has_smaller_pictures_and_the_same_words()
+    {
+        Need();
+        var folder = Directory.CreateDirectory(Path.Combine(runs.Folder, "smaller")).FullName;
+        var photo = Convert.ToBase64String(OfficeSamples.Noise(1600, 1000, SKEncodedImageFormat.Jpeg));
+        var source = OfficeSamples.Write(folder, "a.md", $"# Quarterly report\n\n![x](data:image/jpeg;base64,{photo})");
+        async Task<string> Pdf(string from, ConvertOptions options) => (await OfficeSamples.Convert(runs.Main, from, "pdf", folder, options)).Outputs[0];
+        var made = await Task.WhenAll(
+            Pdf(source, new ConvertOptions()),
+            Pdf(source, new ConvertOptions(Compress: true)),
+            Pdf(source, new ConvertOptions(Quality: 30)),
+            Pdf(await runs.Source("xlsx"), new ConvertOptions(Compress: true)),
+            Pdf(await runs.Source("pptx"), new ConvertOptions(Compress: true)));
+        string[] words = ["Quarterly report", "Quarterly report", "Quarterly report", "Apples", "Opening slide"];
+        for (var i = 0; i < made.Length; i++)
+        {
+            Assert.Contains(words[i], (await Words(made[i])).Text, StringComparison.Ordinal);
+        }
+
+        var sizes = made.Take(3).Select(m => new FileInfo(m).Length).ToList();
+        Assert.True(sizes[1] < sizes[0] * 0.8 && sizes[2] < sizes[0] * 0.8, string.Join(", ", sizes));
     }
 
     [Theory]
