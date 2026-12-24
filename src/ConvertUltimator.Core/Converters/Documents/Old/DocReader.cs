@@ -26,8 +26,10 @@ internal sealed class DocReader
     private readonly int[] _boxes;
     private readonly int[] _headerBoxes;
     private readonly float _tab;
+    private readonly bool _larger;
     private NumberKind _noteKind;
     private NumberKind _endNoteKind = NumberKind.LowerRoman;
+    private readonly Dictionary<int, byte> _fieldKinds = [];
     private int _note;
     private int _endNote;
     private int _boxesRead;
@@ -40,6 +42,7 @@ internal sealed class DocReader
         _drawings = new DocDrawings(file);
         var options = file.Part(DocPart.Options);
         _tab = options.U16(10) is > 0 and < 31680 and var tab ? tab / 20f : 36;
+        _larger = options.Length >= 544 && (options.U8(512) & 4) == 0;
         _note = Math.Max(1, options.U16(2) >> 2) - 1;
         _endNote = Math.Max(1, options.U16(52) >> 2) - 1;
         _noteTexts = file.Places(DocPart.NoteTexts, 0).At;
@@ -49,6 +52,23 @@ internal sealed class DocReader
         ReadNotes(DocPart.NoteRefs, _notes);
         ReadNotes(DocPart.EndNoteRefs, _endNotes);
         ReadNames();
+        (DocPart Part, DocStory Story)[] fields =
+        [
+            (DocPart.Fields, DocStory.Main), (DocPart.HeaderFields, DocStory.Headers), (DocPart.NoteFields, DocStory.Notes),
+            (DocPart.EndNoteFields, DocStory.EndNotes), (DocPart.BoxFields, DocStory.Boxes), (DocPart.HeaderBoxFields, DocStory.HeaderBoxes),
+        ];
+        foreach (var (part, story) in fields)
+        {
+            var from = file.Story(story).Start;
+            var (at, items) = file.Places(part, 2);
+            for (var i = 0; i < items.Length; i++)
+            {
+                if ((items[i][0] & 0x1F) == 0x13)
+                {
+                    _fieldKinds.TryAdd(unchecked(from + at[i]), items[i][1]);
+                }
+            }
+        }
     }
 
     public static Flow Read(string path, CancellationToken ct)
@@ -309,7 +329,7 @@ internal sealed class DocReader
     /// <summary>Goes through one stretch of text, letter by letter.</summary>
     private sealed class Teller(DocReader reader, int start, int end, DocStory story, string? noteMark)
     {
-        private readonly BlockBuilder _blocks = new();
+        private readonly BlockBuilder _blocks = new(reader._larger);
         private readonly TextMaker _text = new();
         private readonly List<Field> _fields = [];
         private readonly DocFile _file = reader._file;
@@ -507,7 +527,7 @@ internal sealed class DocReader
             switch (letter)
             {
                 case '\x13':
-                    _fields.Add(new Field());
+                    _fields.Add(new Field { Name = FieldCode.NameOf(reader._fieldKinds.GetValueOrDefault(at)) });
                     return;
                 case '\x14':
                     if (_fields.Count > 0 && !_fields[^1].Shown)
@@ -581,7 +601,7 @@ internal sealed class DocReader
         private static void Open(Field field)
         {
             field.Shown = true;
-            var code = FieldCode.Parse(field.Code.ToString());
+            var code = field.Parsed();
             field.Link = code.Link();
             field.Number = Numbered(code);
             field.Replaced = field.Number is not null;
@@ -621,7 +641,7 @@ internal sealed class DocReader
         /// <summary>Some fields only have their order, and Word draws them by itself.</summary>
         private void WithoutResult(Field field, LetterState look, int at)
         {
-            var code = FieldCode.Parse(field.Code.ToString());
+            var code = field.Parsed();
             switch (code.Name)
             {
                 case "FORMCHECKBOX":
@@ -663,6 +683,8 @@ internal sealed class DocReader
         {
             public StringBuilder Code { get; } = new();
 
+            public string? Name { get; init; }
+
             /// <summary>Past its order, in what it shows.</summary>
             public bool Shown { get; set; }
 
@@ -674,6 +696,12 @@ internal sealed class DocReader
             public bool Replaced { get; set; }
 
             public bool Done { get; set; }
+
+            public FieldCode Parsed()
+            {
+                var code = FieldCode.Parse(Code.ToString());
+                return Name is null ? code : code with { Name = Name };
+            }
         }
     }
 }
