@@ -765,7 +765,8 @@ In the Windows setup and portable zip (ffmpeg.exe and ffprobe.exe)
   Built by:       Gyan Doshi, https://www.gyan.dev/ffmpeg/builds/
   Published at:   https://github.com/GyanD/codexffmpeg/releases/tag/9.1
   FFmpeg source:  https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5
-  Libraries in it, with their exact versions: README.txt in the ffmpeg folder
+  Libraries in it: https://www.gyan.dev/ffmpeg/builds/#libraries
+                  (their exact versions are in README.txt in the ffmpeg folder)
   Configuration:
     --enable-gpl --enable-version3 --enable-static --disable-w32threads
     --disable-autodetect --enable-cairo --enable-fontconfig --enable-iconv
