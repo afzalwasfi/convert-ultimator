@@ -7,6 +7,9 @@ namespace ConvertUltimator.Core.Converters.Documents.Layout.Shapes;
 internal static class ShapePainter
 {
     private const int MostTiles = 5000;
+    /// <summary>Thin lines get arrow heads that can still be seen: as large as those of a line of this width.</summary>
+    public const float ArrowUnit = 2;
+
     private const float ThinnestLine = 0.25f;
 
     private static readonly ConditionalWeakTable<byte[], Opened> Pictures = [];
@@ -361,8 +364,7 @@ internal static class ShapePainter
             return 0;
         }
 
-        // Thin lines get heads that can still be seen.
-        var unit = Math.Max(width, 2);
+        var unit = Math.Max(width, ArrowUnit);
         var (wide, length) = (arrow.Width * unit, arrow.Length * unit);
         var end = start ? 0 : measure.Length;
         var behind = start ? Math.Min(measure.Length, length) : Math.Max(0, measure.Length - length);

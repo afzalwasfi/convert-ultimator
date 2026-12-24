@@ -63,7 +63,7 @@ internal static class SymbolFonts
         }
 
         using var letters = new SKFont(face, 1000) { LinearMetrics = true, Hinting = SKFontHinting.None };
-        letters.GetGlyphWidths([letters.GetGlyph(rune.Value)], out var bounds);
+        var wide = letters.GetGlyphWidths([letters.GetGlyph(rune.Value)], out var bounds)[0] / 1000;
         var (top, bottom) = (-bounds[0].Top / 1000, -bounds[0].Bottom / 1000);
         var (wantTop, wantBottom) = Reach.GetValueOrDefault((font!.Trim().ToUpperInvariant(), sign[0] & 0xFF), (0.73f, 0));
         if (top - bottom < 0.02f)
@@ -71,7 +71,8 @@ internal static class SymbolFonts
             return (plain, look);
         }
 
-        var scale = Math.Clamp((wantTop - wantBottom) / (top - bottom), 0.3f, 3);
+        // Signs of picture fonts are hardly ever wider than high; the same one of another font can be, and would push the text away.
+        var scale = Math.Clamp(Math.Min((wantTop - wantBottom) / (top - bottom), 0.9f / Math.Max(0.01f, wide)), 0.3f, 3);
         return (plain, look with { Font = face.FamilyName, Size = look.Size * scale, Rise = look.Size * (((wantTop + wantBottom) / 2) - ((top + bottom) / 2 * scale)) });
     }
 
