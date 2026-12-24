@@ -6,7 +6,7 @@ using ConvertUltimator.Core.Formats;
 namespace ConvertUltimator.Core.Converters.Media;
 
 /// <summary>Video, sound and animated GIFs, with FFmpeg as a separate program.</summary>
-public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSetup setup) : IConverter
+public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegFinder finder) : IConverter
 {
     private static readonly TimeSpan ProbeLimit = TimeSpan.FromMinutes(5);
 
@@ -21,7 +21,8 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
     /// <summary>For work that uses one thread per file, such as sound. Two are left for the rest of the PC.</summary>
     public int MaxParallel { get; } = Math.Clamp(Environment.ProcessorCount - 2, 1, 16);
 
-    public EngineSetup? NeedsSetup => setup.Needed;
+    /// <summary>FFmpeg is part of the app, so there is nothing to set up.</summary>
+    public EngineSetup? NeedsSetup => null;
 
     public int Score(FileFormat from, FileFormat to, ConvertOptions options)
     {
@@ -39,7 +40,7 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
     public async Task<ConversionOutput> ConvertAsync(ConversionRequest request, IProgress<double> progress, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var tools = Tools();
+        var tools = finder.Find() ?? throw new ConversionException("FFmpeg, the part that converts video and audio, is missing. Install Convert Ultimator again.");
 
         // A missing or locked file gives its own clear error here, instead of ffprobe's.
         long sourceBytes;
@@ -86,18 +87,6 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
 
     /// <param name="Reached">How far into the file it got, in seconds, or null when that was not fully reported.</param>
     private sealed record RunResult(bool Success, string Errors, double? Reached);
-
-    private FfmpegTools Tools()
-    {
-        if (setup.Find() is { } tools && File.Exists(tools.Ffmpeg) && File.Exists(tools.Ffprobe))
-        {
-            return tools;
-        }
-
-        // It was there and has been removed since.
-        setup.Forget();
-        return setup.Find() ?? throw new ConversionException("FFmpeg is needed for this.");
-    }
 
     private async Task<MediaInfo> ProbeAsync(FfmpegTools tools, ConversionRequest request, CancellationToken ct)
     {
@@ -508,6 +497,12 @@ public sealed class FfmpegConverter(IProcessRunner runner, IAppLog log, FfmpegSe
             }
         }
     }
+}
+
+/// <summary>Reports one step of a longer job as its share of the whole.</summary>
+internal sealed class Part(IProgress<double> whole, double from, double to) : IProgress<double>
+{
+    public void Report(double value) => whole.Report(from + ((to - from) * Math.Clamp(value, 0, 1)));
 }
 
 /// <summary>Reads what "-progress pipe:1" writes. It arrives in pieces that can end in the middle of a line.</summary>
