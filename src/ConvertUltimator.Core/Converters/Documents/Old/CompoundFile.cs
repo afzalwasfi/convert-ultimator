@@ -18,7 +18,8 @@ internal sealed class CompoundFile
 {
     private const string Damaged = "This file is damaged or is not what its name says.";
     private const long MostBytes = 1L << 30;
-    private const int MostEntries = 1 << 18;
+    private const int MostEntries = 1 << 15;
+    private const int MostNested = 32;
 
     /// <summary>Numbers from here on mean the end of a chain, a free sector and the like.</summary>
     private const uint LastSector = 0xFFFFFFFA;
@@ -187,8 +188,8 @@ internal sealed class CompoundFile
         var count = folder.Length / 128;
         var seen = new bool[count];
         seen[0] = true;
-        var todo = new Stack<(uint Index, string Storage)>();
-        todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(76)), ""));
+        var todo = new Stack<(uint Index, string Storage, int Depth)>();
+        todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(76)), "", 0));
         while (todo.TryPop(out var next))
         {
             if (next.Index >= count || seen[next.Index])
@@ -199,13 +200,13 @@ internal sealed class CompoundFile
             seen[next.Index] = true;
             var at = (int)next.Index * 128;
             var path = Add(folder, at, next.Storage);
-            todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 72)), next.Storage));
-            todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 68)), next.Storage));
+            todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 72)), next.Storage, next.Depth));
+            todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 68)), next.Storage, next.Depth));
 
             // Long names in deep folders would add up to a lot of memory.
-            if (folder[at + 66] == 1 && path.Length < 2000)
+            if (folder[at + 66] == 1 && next.Depth < MostNested)
             {
-                todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 76)), path));
+                todo.Push((BinaryPrimitives.ReadUInt32LittleEndian(folder.AsSpan(at + 76)), path, next.Depth + 1));
             }
         }
 
