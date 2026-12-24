@@ -202,12 +202,12 @@ internal sealed class PdfFixture : IDisposable
 
     // ---- Converting ----
 
-    public static async Task<(ConversionOutput Output, string Path)> ConvertAsync(string folder, IReadOnlyList<string> inputs, string to, ConvertOptions? options = null, CancellationToken ct = default)
+    public static async Task<(ConversionOutput Output, string Path)> ConvertAsync(string folder, IReadOnlyList<string> inputs, string to, ConvertOptions? options = null, CancellationToken ct = default, IProgress<double>? progress = null)
     {
         var work = Directory.CreateDirectory(Path.Combine(folder, "work-" + Guid.NewGuid().ToString("N"))).FullName;
         var output = Path.Combine(work, "result." + to);
         var request = new ConversionRequest(inputs, FileFormats.Get("pdf"), FileFormats.Get(to), output, Directory.CreateDirectory(Path.Combine(work, "w")).FullName, options ?? new ConvertOptions());
-        var result = await new PdfConverter(NullAppLog.Instance).ConvertAsync(request, new Progress<double>(), ct);
+        var result = await new PdfConverter(NullAppLog.Instance).ConvertAsync(request, progress ?? new Progress<double>(), ct);
         Assert.All(result.Outputs, o => Assert.True(File.Exists(o), o));
         return (result, output);
     }

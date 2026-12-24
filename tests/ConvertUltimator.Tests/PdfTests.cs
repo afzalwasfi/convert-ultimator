@@ -505,10 +505,19 @@ public sealed class PdfTests : IDisposable
 
         var path = pdf.Save(_folder);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        stop.CancelAfter(150);
-        var watch = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfFixture.ConvertAsync(_folder, [path], to, new ConvertOptions(Compress: true), stop.Token));
+        var watch = new Stopwatch();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfFixture.ConvertAsync(_folder, [path], to, new ConvertOptions(Compress: true), stop.Token, new StopAtOnce(stop, watch)));
         Assert.InRange(watch.ElapsedMilliseconds, 0, 3000);
+    }
+
+    /// <summary>Stops the work as soon as it reports something, so however fast the computer is, there is work left to stop.</summary>
+    private sealed class StopAtOnce(CancellationTokenSource stop, Stopwatch watch) : IProgress<double>
+    {
+        public void Report(double value)
+        {
+            watch.Start();
+            stop.Cancel();
+        }
     }
 
     [Fact]
