@@ -61,9 +61,3 @@ internal abstract class Drawing
         public override void Draw(DrawnPage page, SKRect area) => page.Picture(image, area);
     }
 }
-
-/// <summary>Windows drawings (WMF and EMF): a list of drawing orders instead of dots. Common in older Office files.</summary>
-internal static class Metafile
-{
-    public static Drawing? Load(byte[] bytes) => null;
-}
