@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!-- Single source of truth for the version. Bump here, then tag vX.Y.Z to release. -->
+    <Version>1.0.0</Version>
+    <Product>Convert Ultimator</Product>
+    <Authors>afzalwasfi</Authors>
+    <Company>afzalwasfi</Company>
+    <Copyright>Copyright (c) 2026 afzalwasfi</Copyright>
+    <RepositoryUrl>https://github.com/afzalwasfi/convert-ultimator</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+</Project>

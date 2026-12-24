@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ConvertUltimator.App/ConvertUltimator.App.csproj" />
+    <Project Path="src/ConvertUltimator.Core/ConvertUltimator.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConvertUltimator.Tests/ConvertUltimator.Tests.csproj" />
+  </Folder>
+</Solution>
