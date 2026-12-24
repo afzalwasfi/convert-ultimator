@@ -3,6 +3,7 @@ using ConvertUltimator.Core.Converters.Documents.Layout;
 using ConvertUltimator.Core.Converters.Documents.Old;
 using ConvertUltimator.Core.Converters.Documents.Old.Art;
 using SkiaSharp;
+using ArtShape = ConvertUltimator.Core.Converters.Documents.Old.Art.ArtShape;
 
 namespace ConvertUltimator.Core.Converters.Documents.Slides.Ppt;
 

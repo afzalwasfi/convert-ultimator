@@ -59,10 +59,6 @@ LicenseFile=..\LICENSE
 
 Compression=lzma2/ultra64
 SolidCompression=yes
-; ffmpeg.exe and ffprobe.exe are 110 MB each and nearly the same inside. The dictionary has to reach
-; from one to the other, which makes the setup 25 MB smaller. Compressing with it needs a 64-bit process.
-LZMADictionarySize=131072
-LZMAUseSeparateProcess=yes
 OutputDir=..\dist
 OutputBaseFilename=ConvertUltimator-Setup-{#AppVersion}-win-x64
 
