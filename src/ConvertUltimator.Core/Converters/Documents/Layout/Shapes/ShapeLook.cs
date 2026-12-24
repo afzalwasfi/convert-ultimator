@@ -133,7 +133,7 @@ internal sealed record Arrow(ArrowKind Kind, float Width = 3, float Length = 3);
 /// <param name="Width">In points.</param>
 internal sealed record Pen(float Width, SKColor Color)
 {
-    /// <summary>Lengths of line and gap, in line widths. Empty for a full line.</summary>
+    /// <summary>Lengths of line and gap, in line widths, round and square ends included in the line. Empty for a full line.</summary>
     public IReadOnlyList<float> Dashes { get; init; } = [];
 
     /// <summary>Used instead of the colour when there is one.</summary>

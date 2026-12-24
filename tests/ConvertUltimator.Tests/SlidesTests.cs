@@ -204,6 +204,31 @@ public sealed class SlidesTests : IDisposable
         Assert.Equal("Lost picture", Words(Assert.IsType<SlideShape>(items[2])));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("pptx")]
+    [InlineData("odp")]
+    public void Round_dots_stay_apart(string format)
+    {
+        // Dots of 10 points with gaps of 10, as PowerPoint counts them: round ends belong to the dash.
+        var line = new SlideShape(new SKRect(100, 100, 300, 100)) { Outline = new PresetOutline("line"), Line = new Pen(10, SKColors.Black) { Cap = SKStrokeCap.Round, Dashes = [1, 1] } };
+        var deck = new Deck(720, 540, [new Slide([line])]);
+        if (format.Length > 0)
+        {
+            var path = Write(deck, format);
+            deck = format == "pptx" ? PptxReader.Read(path, Token) : OdpReader.Read(path, Token);
+            Assert.Equal([1f, 1f], ((SlideShape)deck.Slides[0].Items[0]).Line!.Dashes.Select(d => MathF.Round(d, 1)));
+        }
+
+        using var seen = new SKBitmap(720, 540);
+        using var canvas = new SKCanvas(seen);
+        canvas.Clear(SKColors.White);
+        DeckPages.Make(deck, Token)[0].Draw(canvas, new Dictionary<SKTypeface, SKTypeface>());
+        canvas.Flush();
+        Assert.All(new[] { 120, 160, 200 }, x => Assert.True(seen.GetPixel(x, 100).Red < 50, "No dot."));
+        Assert.All(new[] { 130, 170, 210 }, x => Assert.True(seen.GetPixel(x, 100).Red > 200, "No gap."));
+    }
+
     [Fact]
     public void Cropped_pictures_keep_only_what_is_seen_in_OpenDocument()
     {
