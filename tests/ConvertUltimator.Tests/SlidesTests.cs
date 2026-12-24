@@ -351,11 +351,16 @@ public sealed class SlidesTests : IDisposable
     [InlineData("odp")]
     public void Groups_without_end_do_no_harm(string format)
     {
-        const int Deep = 3000;
-        var (open, close) = format == "pptx" ? ("<p:grpSp><p:grpSpPr/>", "</p:grpSp>") : ("<draw:g>", "</draw:g>");
-        var nested = string.Concat(Enumerable.Repeat(open, Deep)) + string.Concat(Enumerable.Repeat(close, Deep));
-        var deck = format == "pptx" ? PptxReader.Read(Pptx(nested), Token) : OdpReader.Read(Odp(nested), Token);
-        Assert.Empty(deck.Slides[0].Items);
+        // Very deep files are refused; what is still read must not fail either.
+        Assert.Contains("nested", Assert.Throws<ConversionException>(() => Open(3000)).Message, StringComparison.Ordinal);
+        Assert.Empty(Open(100).Slides[0].Items);
+
+        Deck Open(int deep)
+        {
+            var (open, close) = format == "pptx" ? ("<p:grpSp><p:grpSpPr/>", "</p:grpSp>") : ("<draw:g>", "</draw:g>");
+            var nested = string.Concat(Enumerable.Repeat(open, deep)) + string.Concat(Enumerable.Repeat(close, deep));
+            return format == "pptx" ? PptxReader.Read(Pptx(nested), Token) : OdpReader.Read(Odp(nested), Token);
+        }
     }
 
     [Fact]
