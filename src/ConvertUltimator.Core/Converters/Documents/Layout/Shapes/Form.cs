@@ -75,6 +75,8 @@ internal sealed record FormPath(IReadOnlyList<Step> Steps, bool Filled = true, b
             }
         }
 
+        // Parts inside other parts are holes, whichever way round they were drawn.
+        builder.FillType = Union ? SKPathFillType.Winding : SKPathFillType.EvenOdd;
         var path = builder.Detach();
         if (Union && path.Simplify() is { } simple)
         {

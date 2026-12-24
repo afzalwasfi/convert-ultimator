@@ -90,7 +90,7 @@ internal static class SlideTextBox
                 }
 
                 y += y > inner.Top ? line.Before : 0;
-                line.Line.Draw(page, x, y);
+                line.Draw(page, x, y);
                 y += line.Line.Height;
             }
 
@@ -110,7 +110,7 @@ internal static class SlideTextBox
         foreach (var line in set)
         {
             top += line.Before;
-            line.Line.Draw(page, left, top);
+            line.Draw(page, left, top);
             top += line.Line.Height;
         }
     }
@@ -125,10 +125,24 @@ internal static class SlideTextBox
         {
             // No room above the first paragraph, as in PowerPoint.
             var before = lines.Count == 0 ? 0 : gap + paragraph.Before;
-            foreach (var line in new SetText(Pieces(paragraph, text.Stacked), paragraph.Setting with { Wrap = text.Wrap && paragraph.Setting.Wrap }, paragraph.End).Lines(width))
+            var setting = paragraph.Setting with { Wrap = text.Wrap && paragraph.Setting.Wrap };
+            SetLine? mark = null;
+            float room = 0;
+            if (paragraph.List is { Text.Length: > 0 } list && paragraph.Pieces.Count > 0 && !text.Stacked)
             {
-                lines.Add(new Placed(before, line));
+                // The text starts at its indent, or right after a bullet that reaches further.
+                mark = new SetText([new TextPiece(list.Text, list.Look)], Setting.Default with { Wrap = false }).Lines(10_000)[0];
+                room = Math.Max(mark.Width, -setting.First);
+                setting = setting with { First = setting.First + room };
+            }
+
+            var first = true;
+            foreach (var line in new SetText(text.Stacked ? Stacked(paragraph) : paragraph.Pieces, setting, paragraph.End).Lines(width))
+            {
+                var at = setting.RightToLeft ? line.Left + line.Width + room - (mark?.Width ?? 0) : line.Left - room;
+                lines.Add(new Placed(before, line, first ? mark : null, at - (mark?.Left ?? 0)));
                 before = 0;
+                first = false;
             }
 
             gap = paragraph.After;
@@ -137,22 +151,8 @@ internal static class SlideTextBox
         return lines;
     }
 
-    private static IReadOnlyList<Piece> Pieces(SlideParagraph paragraph, bool stacked)
-    {
-        if (stacked)
-        {
-            return [.. paragraph.Pieces.SelectMany(p => p is TextPiece t ? t.Text.EnumerateRunes().SelectMany(r => new Piece[] { t with { Text = r.ToString() }, new LinePiece(t.Look) }) : [p]).SkipLast(1)];
-        }
-
-        if (paragraph.List is not { Text.Length: > 0 } mark || paragraph.Pieces.Count == 0)
-        {
-            return paragraph.Pieces;
-        }
-
-        var bullet = new TextPiece(mark.Text, mark.Look);
-        var (_, wide) = new SetText([bullet], Setting.Default).Widths();
-        return -paragraph.Setting.First > wide ? [bullet, new TabPiece(mark.Look), .. paragraph.Pieces] : [bullet, .. paragraph.Pieces];
-    }
+    private static IReadOnlyList<Piece> Stacked(SlideParagraph paragraph) =>
+        [.. paragraph.Pieces.SelectMany(p => p is TextPiece t ? t.Text.EnumerateRunes().SelectMany(r => new Piece[] { t with { Text = r.ToString() }, new LinePiece(t.Look) }) : [p]).SkipLast(1)];
 
     private static SlideText Smaller(SlideText text, float scale)
     {
@@ -169,7 +169,7 @@ internal static class SlideTextBox
                     _ => piece,
                 })],
                 End = L(p.End),
-                List = p.List is { } mark ? mark with { Look = L(mark.Look) } : null,
+                List = p.List is { } mark ? mark with { Look = mark.Look with { Size = mark.Look.Size * scale, Rise = mark.Look.Rise * scale } } : null,
                 Before = p.Before * scale,
                 After = p.After * scale,
                 Setting = p.Setting.Rule == LineRule.Multiple ? p.Setting with { Line = p.Setting.Line * Math.Max(0.8f, scale) } : p.Setting with { Line = p.Setting.Line * scale },
@@ -177,5 +177,13 @@ internal static class SlideTextBox
         };
     }
 
-    private readonly record struct Placed(float Before, SetLine Line);
+    /// <param name="Mark">The bullet or number in front of the line.</param>
+    private readonly record struct Placed(float Before, SetLine Line, SetLine? Mark, float MarkAt)
+    {
+        public void Draw(DrawnPage page, float x, float y)
+        {
+            Mark?.Draw(page, x + MarkAt, y + Line.Baseline - Mark.Baseline);
+            Line.Draw(page, x, y);
+        }
+    }
 }
