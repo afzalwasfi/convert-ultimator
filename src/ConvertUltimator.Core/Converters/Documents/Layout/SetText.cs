@@ -221,6 +221,12 @@ internal sealed class SetText
         void Tall(SKTypeface face, float size, float rise)
         {
             var m = Metric(face);
+            if (_setting.LetterHeight is { } same)
+            {
+                var whole = -m.Ascent + m.Descent;
+                m = whole <= 0 ? new Heights(-same, 0, 0) : new Heights(m.Ascent * same / whole, m.Descent * same / whole, 0);
+            }
+
             up = Math.Max(up, (-m.Ascent * size) + rise);
             down = Math.Max(down, (m.Descent * size) - rise);
             lead = Math.Max(lead, m.Leading * size);

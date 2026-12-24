@@ -126,6 +126,9 @@ internal sealed record Setting
 
     public float DefaultTab { get; init; } = 36;
 
+    /// <summary>In PowerPoint lines are 1.2 times as high as the size of their letters, whatever the font. Null for the height the font asks for.</summary>
+    public float? LetterHeight { get; init; }
+
     /// <summary>False keeps everything on one line however long it is.</summary>
     public bool Wrap { get; init; } = true;
 }
