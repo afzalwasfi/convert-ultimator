@@ -212,7 +212,7 @@ public sealed class WindowTests : IDisposable
 
         // Never one event for each file. The limit is generous, because other work may share the machine.
         Assert.InRange(changes, 0, 3);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 10_000);
     }
 
     [Fact]

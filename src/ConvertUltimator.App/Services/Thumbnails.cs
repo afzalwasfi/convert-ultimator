@@ -20,7 +20,10 @@ public sealed class Thumbnails : IDisposable
     private const long LargestFile = 80L * 1024 * 1024;
 
     /// <summary>A few kilobytes can claim to be a picture that fills the memory, so the size is read first.</summary>
-    private const long MostPixels = 120_000_000;
+    private const long MostPixels = 50_000_000;
+
+    /// <summary>A JPG is made small while it is read, so it may be larger.</summary>
+    private const long MostJpegPixels = 200_000_000;
 
     private readonly Lock _gate = new();
     private readonly Stack<(SourceFile File, CancellationToken Ct, Action<Bitmap?> Ready)> _waiting = new();
@@ -119,12 +122,14 @@ public sealed class Thumbnails : IDisposable
     internal static bool IsSafe(Stream stream, FileFormat format)
     {
         long pixels = 0;
+        var most = MostPixels;
 
         // By content first: a photo named .heic is quite often a JPG.
         using (var data = new SKManagedStream(stream))
         using (var codec = SKCodec.Create(data))
         {
             pixels = codec is null ? 0 : (long)codec.Info.Width * codec.Info.Height;
+            most = codec?.EncodedFormat == SKEncodedImageFormat.Jpeg ? MostJpegPixels : MostPixels;
         }
 
         if (pixels == 0 && format.Id is ("heic" or "avif" or "tiff" or "jxl" or "tga"))
@@ -135,7 +140,7 @@ public sealed class Thumbnails : IDisposable
         }
 
         stream.Position = 0;
-        return pixels is > 0 and <= MostPixels;
+        return pixels > 0 && pixels <= most;
     }
 
     private Bitmap? Load(SourceFile file)
