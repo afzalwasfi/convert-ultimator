@@ -563,6 +563,11 @@ internal sealed partial class OdtFlowReader
             start.Add(new TabPiece(front));
         }
 
+        else if (_gapAfterMark && paragraph.Pieces.FirstOrDefault() is TextPiece { Text: [not ' ', ..] })
+        {
+            start[0] = new TextPiece(mark + " ", front);
+        }
+
         paragraph = paragraph with { Pieces = [.. start, .. paragraph.Pieces] };
         if (first >= 0)
         {
