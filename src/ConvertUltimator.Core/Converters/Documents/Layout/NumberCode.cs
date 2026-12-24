@@ -10,7 +10,7 @@ namespace ConvertUltimator.Core.Converters.Documents.Layout;
 internal readonly record struct ShownText(string Text, SKColor? Color = null, int Fill = -1, char With = ' ', bool TooLong = false);
 
 /// <summary>Shows numbers the way a format code such as #,##0.00;[Red]-#,##0.00 or d mmm yyyy asks for.</summary>
-internal sealed class NumberCode
+internal sealed partial class NumberCode
 {
     public const string General = "General";
 
@@ -261,7 +261,14 @@ internal sealed class NumberCode
 
         public Func<double, bool>? Test { get; private set; }
 
+        /// <summary>The same as it is written in files, such as ">=100".</summary>
+        public string? When { get; private set; }
+
         public CultureInfo? Culture { get; private set; }
+
+        public bool IsGrouped => _group;
+
+        public int Thousands => _thousands;
 
         public bool IsDate { get; private set; }
 
@@ -697,6 +704,7 @@ internal sealed class NumberCode
                 var sign = inside.Length > 1 && inside[1] is '=' or '>' ? inside[..2] : inside[..1];
                 if (double.TryParse(inside.AsSpan(sign.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit))
                 {
+                    When = sign + limit.ToString("R", CultureInfo.InvariantCulture);
                     Test = sign switch
                     {
                         "<" => n => n < limit,

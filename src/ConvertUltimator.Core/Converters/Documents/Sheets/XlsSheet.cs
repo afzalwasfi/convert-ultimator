@@ -29,7 +29,7 @@ internal sealed class XlsSheet(BiffStream file, Workbook book, WorkSheet sheet, 
 {
     private const int MostNested = 8;
 
-    private readonly Dictionary<(int Row, int Column), (byte[] Formula, int Length)> _together = [];
+    private readonly Dictionary<(int Row, int Column), (byte[] Formula, int Length, bool List)> _together = [];
     private readonly List<(int Row, int Column, int Place, int FromRow, int FromColumn)> _waiting = [];
     private (int Row, int Column)? _last;
     private bool _wantsText;
@@ -79,7 +79,7 @@ internal sealed class XlsSheet(BiffStream file, Workbook book, WorkSheet sheet, 
         {
             if (_together.TryGetValue((fromRow, fromColumn), out var shared) && sheet.Find(row) is { } line && place < line.Cells.Count && line.Cells[place].Column == column)
             {
-                line.Cells[place] = line.Cells[place] with { Formula = BiffFormula.Read(shared.Formula, shared.Length, row, column, all) };
+                line.Cells[place] = line.Cells[place] with { Formula = BiffFormula.Read(shared.Formula, shared.Length, row, column, all) is { } formula ? shared.List ? "{" + formula + "}" : formula : null };
             }
         }
 
@@ -215,11 +215,15 @@ internal sealed class XlsSheet(BiffStream file, Workbook book, WorkSheet sheet, 
                 _wantsText = false;
                 break;
             case 0x4BC when _last is { } owner && body.Length > 10:
-                _together[owner] = (body[10..].ToArray(), body.U16(8));
+                _together[owner] = (body[10..].ToArray(), body.U16(8), false);
                 break;
             case 0x221 when _last is { } list && body.Length > 14:
-                // The formula of a list belongs to its first cell; the others only show results.
-                _together[list] = (body[14..].ToArray(), body.U16(12));
+                // One formula for many cells can't be kept in one of them.
+                if (body.U16(0) == body.U16(2) && body.U8(4) == body.U8(5))
+                {
+                    _together[list] = (body[14..].ToArray(), body.U16(12), true);
+                }
+
                 break;
             case 0xE5:
                 for (var i = 0; i < Math.Min((int)body.U16(0), (body.Length - 2) / 8); i++)

@@ -28,7 +28,9 @@ internal sealed class XlsxBook
         _zip = zip;
         _ct = ct;
         var links = Links(main);
-        _theme = new ThemeColors(zip.Xml(Target("/theme") ?? ZipGuard.Resolve(main, "theme/theme1.xml"))?.Root);
+        var theme = Target("/theme") ?? ZipGuard.Resolve(main, "theme/theme1.xml");
+        _theme = new ThemeColors(zip.Xml(theme)?.Root);
+        _book.Theme = zip.Has(theme) ? zip.Bytes(theme) : null;
         _styles = new XlsxStyles(zip.Xml(Target("/styles") ?? ZipGuard.Resolve(main, "styles.xml"))?.Root, _theme);
         _book.Digit = CellUnits.Digit(_styles.Usual);
         _book.Usual(_styles.Cells.Count > 0 ? _styles.Cells[0] : CellStyle.Default with { Font = _styles.Usual });
@@ -361,7 +363,7 @@ internal sealed class XlsxBook
                 }
                 else if (xml.LocalName == "f")
                 {
-                    var (kind, group) = (xml.GetAttribute("t"), xml.GetAttribute("si"));
+                    var (kind, group, area) = (xml.GetAttribute("t"), xml.GetAttribute("si"), xml.GetAttribute("ref"));
                     formula = xml.ReadElementContentAsString();
                     if (kind == "shared" && group is not null)
                     {
@@ -373,6 +375,12 @@ internal sealed class XlsxBook
                         {
                             formula = FormulaText.Move(master.Formula, row - master.Row, column - master.Column);
                         }
+                    }
+
+                    if (kind == "array" && formula.Length > 0)
+                    {
+                        // One formula for many cells can't be kept in one of them.
+                        formula = area is null || CellUnits.Area(area) is not { } all || (all.Row == all.LastRow && all.Column == all.LastColumn) ? "{" + formula + "}" : string.Empty;
                     }
 
                     // What-if tables have no formula that can be written down.
@@ -495,7 +503,11 @@ internal sealed class XlsxBook
 
         var info = XlsxStyles.Child(root, "tableStyleInfo");
         var table = new StyledTable(area, (string?)info?.Attribute("name"), (XlsxStyles.Int(root, "headerRowCount") ?? 1) > 0, (XlsxStyles.Int(root, "totalsRowCount") ?? 0) > 0,
-            XlsxStyles.Flag(info, "showRowStripes") == true, XlsxStyles.Flag(info, "showColumnStripes") == true, XlsxStyles.Flag(info, "showFirstColumn") == true, XlsxStyles.Flag(info, "showLastColumn") == true);
+            XlsxStyles.Flag(info, "showRowStripes") == true, XlsxStyles.Flag(info, "showColumnStripes") == true, XlsxStyles.Flag(info, "showFirstColumn") == true, XlsxStyles.Flag(info, "showLastColumn") == true)
+        {
+            Name = (string?)root.Attribute("displayName") ?? (string?)root.Attribute("name"),
+            Columns = [.. XlsxStyles.Child(root, "tableColumns")?.Elements().Select(c => Unescape((string?)c.Attribute("name") ?? string.Empty)) ?? []],
+        };
         sheet.Tables.Add(table);
         TableLooks.Apply(_book, sheet, table, _theme, _styles);
     }

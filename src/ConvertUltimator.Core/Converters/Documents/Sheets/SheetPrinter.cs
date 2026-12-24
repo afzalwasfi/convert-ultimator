@@ -9,8 +9,11 @@ internal static class SheetPrinter
     /// <summary>More pages than anyone reads, and more than fit in memory.</summary>
     private const int MostPages = 10_000;
 
-    /// <summary>Text at half its size, 5.5 points, can still be read on paper.</summary>
-    private const float LeastScale = 0.5f;
+    /// <summary>Smaller than this, text is hard to read on paper.</summary>
+    private const float LeastScale = 0.6f;
+
+    /// <summary>Up to this many rows aren't left alone on a last page when a slightly smaller size avoids it.</summary>
+    private const int FewRows = 3;
 
     /// <summary>From this size on there is no reason to turn the paper.</summary>
     private const float GoodScale = 0.65f;
@@ -206,6 +209,7 @@ internal static class SheetPrinter
         else if (!print.Chosen)
         {
             (print, scale) = Choose(print, sizes, used);
+            scale = Together(print, sizes, used, scale);
         }
 
         var pages = new List<CellArea>();
@@ -328,6 +332,23 @@ internal static class SheetPrinter
         }
 
         static float Room(PrintSettings p) => (p.Landscape ? Math.Max(p.Width, p.Height) : p.Width) - p.Left - p.Right;
+    }
+
+    private static float Together(PrintSettings print, SheetSizes sizes, CellArea used, float scale)
+    {
+        var down = Cut(print, sizes, used, scale).Down;
+        if (down.Count > 1 && down[^1].Last - down[^1].First < FewRows)
+        {
+            for (var less = 0.01f; less < 0.055f && scale - less >= LeastScale - 0.02f; less += 0.01f)
+            {
+                if (Cut(print, sizes, used, scale - less).Down.Count < down.Count)
+                {
+                    return scale - less;
+                }
+            }
+        }
+
+        return scale;
     }
 
     private static float Fitting(PrintSettings print, SheetSizes sizes, List<CellArea> areas)

@@ -419,6 +419,7 @@ internal sealed class OdsBook
 
         string? name = At(xml, "style-name"), formula = At(xml, "formula"), value = null, date = null, time = null, flag = null, words = null, kind = null;
         int wide = 1, tall = 1;
+        int listed = 0;
         var error = false;
         if (xml.MoveToFirstAttribute())
         {
@@ -435,6 +436,7 @@ internal sealed class OdsBook
                     case "time-value": time = xml.Value; break;
                     case "boolean-value": flag = xml.Value; break;
                     case "string-value": words = xml.Value; break;
+                    case "number-matrix-columns-spanned" or "number-matrix-rows-spanned": listed = Math.Max(listed, Whole(xml.Value, 1)); break;
                     case "number-columns-spanned": wide = Math.Clamp(Whole(xml.Value, 1), 1, WorkSheet.MostColumns - column); break;
                     case "number-rows-spanned": tall = Math.Clamp(Whole(xml.Value, 1), 1, WorkSheet.MostRows - row.Index); break;
                 }
@@ -463,7 +465,7 @@ internal sealed class OdsBook
             formula = null;
         }
 
-        var cell = new SheetCell(column, style, Formula: formula is null ? null : OpenFormula.ToExcel(formula));
+        var cell = new SheetCell(column, style, Formula: formula is null || listed > 1 ? null : OpenFormula.ToExcel(formula) is { } own ? listed == 1 ? "{" + own + "}" : own : null);
         cell = (error ? "error" : kind) switch
         {
             "float" or "percentage" or "currency" when Real(value) is { } number => cell with { Kind = CellKind.Number, Number = number },

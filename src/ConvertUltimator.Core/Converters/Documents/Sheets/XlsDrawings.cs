@@ -68,6 +68,22 @@ internal static class XlsDrawings
             return new Anchor(row, column, at.U16(4) / 1024f * sheet.WidthOf(column), at.U16(8) / 256f * Tall(row), 0, 0, lastRow, lastColumn, at.U16(12) / 1024f * sheet.WidthOf(lastColumn), at.U16(16) / 256f * Tall(lastRow));
         }
 
+        SKSize Size(Anchor a)
+        {
+            float wide = a.LastX - a.X, high = a.LastY - a.Y;
+            for (var c = a.Column; c < Math.Min(a.LastColumn, a.Column + 1000); c++)
+            {
+                wide += sheet.WidthOf(c);
+            }
+
+            for (var r = a.Row; r < Math.Min(a.LastRow, a.Row + 5000); r++)
+            {
+                high += Tall(r);
+            }
+
+            return new SKSize(Math.Max(1, wide), Math.Max(1, high));
+        }
+
         float Tall(int row) => sheet.Find(row) is { } line ? line.Hidden ? 0 : line.Height ?? sheet.DefaultHeight : sheet.DefaultHeight;
 
         SheetItem? Item(ArtShape shape, Anchor anchor, int depth)
@@ -108,7 +124,7 @@ internal static class XlsDrawings
 
             if (shape.Type == 75 || own.Get(0x104, 0) > 0)
             {
-                return pictures.Get(own.Get(0x104, 0)) is { } bytes && Drawing.Load(ArtLook.Toned(bytes, own, new SKSize(400, 300))) is { } image ? new PictureItem(anchor, image, bytes, ArtLook.Crop(own)) { Turn = shape.Turn } : null;
+                return pictures.Get(own.Get(0x104, 0)) is { } bytes && Drawing.Load(ArtLook.Toned(bytes, own, Size(anchor))) is { } image ? new PictureItem(anchor, image, bytes, ArtLook.Crop(own)) { Turn = shape.Turn } : null;
             }
 
             var line = ArtForms.IsLine(shape.Type);
