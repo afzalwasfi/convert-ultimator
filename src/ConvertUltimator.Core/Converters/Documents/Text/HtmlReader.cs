@@ -4,8 +4,8 @@ using System.Text;
 
 namespace ConvertUltimator.Core.Converters.Documents.Text;
 
-/// <summary>How an e-book's chapters find each other's pictures and places.</summary>
-internal sealed record HtmlSources(Func<string, byte[]?> Picture, Func<string, string?> Link, Func<string, string> Id);
+/// <summary>How an e-book's chapters find each other's pictures, style sheets and places.</summary>
+internal sealed record HtmlSources(Func<string, string?> Sheet, Func<string, byte[]?> Picture, Func<string, string?> Link, Func<string, string> Id);
 
 /// <summary>Turns a web page into a <see cref="Document"/>: its text and structure, not its looks.</summary>
 internal sealed class HtmlReader
@@ -32,6 +32,11 @@ internal sealed class HtmlReader
         foreach (var style in nodes.Where(n => n.Tag == "style"))
         {
             styles.Add(style.AllText());
+        }
+
+        foreach (var sheet in nodes.Where(n => sources is not null && n.Tag == "link" && n["rel"].Contains("stylesheet", StringComparison.OrdinalIgnoreCase)))
+        {
+            styles.Add(sources!.Sheet(sheet["href"]) ?? string.Empty);
         }
 
         var writer = new Flow();
@@ -557,7 +562,8 @@ internal sealed class HtmlStyles
                     css = Set(css, Style.Subscript, value == "sub", value == "baseline");
                     break;
                 case "text-align":
-                    css = css with { Align = value switch { "center" => Align.Center, "right" => Align.Right, "left" => Align.Left, "justify" => Align.Justify, _ => css.Align } };
+                    // Not "justify": most pages set it for all text, where it says nothing.
+                    css = css with { Align = value switch { "center" => Align.Center, "right" => Align.Right, "left" => Align.Left, _ => css.Align } };
                     break;
                 case "display":
                     css = css with { Hidden = value == "none" };

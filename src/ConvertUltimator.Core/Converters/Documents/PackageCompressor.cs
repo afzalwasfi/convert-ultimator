@@ -41,7 +41,7 @@ internal static class PackageCompressor
         Effort[] steps = options.TargetBytes is not null ? Steps
             : options.Compress ? [new Effort(quality, quality > 90 ? int.MaxValue : UsualSide)]
             : [new Effort(95, int.MaxValue)];
-        for (var i = 0; ; i++)
+        for (var i = 0; ;)
         {
             var step = i;
             var smaller = Shrink(pictures, steps[i], options.RemoveMetadata, log, new Part(p => progress.Report((step + (p * 0.9)) / steps.Length)), ct);
@@ -52,6 +52,9 @@ internal static class PackageCompressor
                 return new ConversionOutput([output], signed ? "It is digitally signed, so its contents were left as they are."
                     : bytes > options.TargetBytes ? "It could not be made as small as you asked." : null);
             }
+
+            // Far off: the next step won't be enough either.
+            i = Math.Min(steps.Length - 1, bytes > options.TargetBytes * 3 ? i + 2 : i + 1);
         }
     }
 
@@ -126,21 +129,32 @@ internal static class PackageCompressor
         }
         else
         {
-            image.Quality = 95;
-            result = image.ToByteArray(MagickFormat.Png);
-            if (effort.Quality <= 90)
+            var colors = effort.Quality > 35 ? 256u : 64u;
+            if (effort.Quality <= 90 && (effort.Quality <= 35 || LooksTheSame(image, colors, 0.0005 + ((100 - effort.Quality) / 100_000d))))
             {
-                // 256 colours are enough for most screenshots and drawings; where they aren't, the difference shows in the error.
-                using var few = image.Clone();
-                var error = few.Quantize(new QuantizeSettings { Colors = effort.Quality > 35 ? 256u : 64u, DitherMethod = DitherMethod.FloydSteinberg, MeasureErrors = true });
-                if ((effort.Quality <= 35 || error?.NormalizedMeanError < 0.0005 + ((100 - effort.Quality) / 100_000d)) && few.ToByteArray(MagickFormat.Png8) is var palette && palette.Length < result.Length)
-                {
-                    result = palette;
-                }
+                image.Quantize(new QuantizeSettings { Colors = colors, DitherMethod = DitherMethod.FloydSteinberg });
+                result = image.ToByteArray(MagickFormat.Png8);
+            }
+            else
+            {
+                image.Quality = 75;
+                result = image.ToByteArray(MagickFormat.Png);
             }
         }
 
         return result.Length < bytes.Length || (clean && hadDetails) ? result : null;
+    }
+
+    /// <summary>A few colours are enough for most screenshots and drawings. A small copy tells in a fraction of the time.</summary>
+    private static bool LooksTheSame(MagickImage image, uint colors, double most)
+    {
+        using var small = image.Clone();
+        if (small.Width > 300 || small.Height > 300)
+        {
+            small.Sample(300, 300);
+        }
+
+        return small.Quantize(new QuantizeSettings { Colors = colors, DitherMethod = DitherMethod.No, MeasureErrors = true })?.NormalizedMeanError < most;
     }
 
     private static void Pack(ZipGuard source, string output, FileFormat format, ConcurrentDictionary<string, byte[]> smaller, bool clean, CancellationToken ct)

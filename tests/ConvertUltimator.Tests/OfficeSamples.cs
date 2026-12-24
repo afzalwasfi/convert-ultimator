@@ -4,6 +4,7 @@ using ConvertUltimator.Core;
 using ConvertUltimator.Core.Converters.Documents;
 using ConvertUltimator.Core.Formats;
 using ImageMagick;
+using SkiaSharp;
 
 namespace ConvertUltimator.Tests;
 
@@ -61,11 +62,20 @@ internal static class OfficeSamples
         return image.ToByteArray(format);
     }
 
-    /// <summary>A picture that is large on disk.</summary>
-    public static byte[] Noise(int width, int height, MagickFormat format, int quality = 97)
+    /// <summary>Colours that flow into each other with a little grain, like a photo.</summary>
+    public static byte[] Noise(int width, int height, SKEncodedImageFormat format, int quality = 97)
     {
-        using var image = new MagickImage("plasma:tomato-steelblue", new MagickReadSettings { Width = (uint)width, Height = (uint)height }) { Quality = (uint)quality };
-        return image.ToByteArray(format);
+        var random = new Random(1);
+        var pixels = new SKColor[width * height];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var (x, y, grain) = ((double)(i % width) / width, (double)(i / width) / height, random.Next(12));
+            pixels[i] = new SKColor((byte)((x * 200) + grain), (byte)((y * 200) + grain), (byte)((Math.Abs(Math.Sin(x * y * 9)) * 200) + grain));
+        }
+
+        using var image = new SKBitmap(width, height) { Pixels = pixels };
+        using var data = image.Encode(format, quality);
+        return data.ToArray();
     }
 
     public static async Task<ConversionOutput> Convert(IConverter converter, string input, string to, string folder, ConvertOptions? options = null, CancellationToken? ct = null)

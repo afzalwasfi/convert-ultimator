@@ -20,7 +20,9 @@ internal static class EpubReader
 
         var files = root.Descendants(Opf + "item").Where(i => i.Attribute("id") is not null && i.Attribute("href") is not null)
             .GroupBy(i => i.Attribute("id")!.Value).ToDictionary(g => g.Key, g => ZipGuard.Resolve(book, Uri.UnescapeDataString(g.First().Attribute("href")!.Value)));
-        var chapters = root.Descendants(Opf + "itemref").Select(i => files.GetValueOrDefault(i.Attribute("idref")?.Value ?? string.Empty)).OfType<string>().Where(zip.Has).Distinct().ToList();
+        // The contents page is a list of links that only work inside a book.
+        var contents = root.Descendants(Opf + "item").Where(i => i.Attribute("properties")?.Value.Split(' ').Contains("nav") == true).Select(i => files.GetValueOrDefault(i.Attribute("id")?.Value ?? string.Empty)).ToHashSet();
+        var chapters = root.Descendants(Opf + "itemref").Select(i => files.GetValueOrDefault(i.Attribute("idref")?.Value ?? string.Empty)).OfType<string>().Where(f => zip.Has(f) && !contents.Contains(f)).Distinct().ToList();
         CheckProtection(zip, chapters);
         if (chapters.Count == 0)
         {
@@ -28,12 +30,14 @@ internal static class EpubReader
         }
 
         var blocks = new List<Block>();
+        var sheets = new Dictionary<string, string?>();
         for (var i = 0; i < chapters.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var chapter = chapters[i];
             var number = i;
             var sources = new HtmlSources(
+                sheet => Sheet(ZipGuard.Resolve(chapter, Uri.UnescapeDataString(sheet))),
                 source => ZipGuard.Resolve(chapter, Uri.UnescapeDataString(source.Split('#')[0])) is var name && zip.Has(name) ? zip.Bytes(name) : null,
                 link => Inside(link, chapter),
                 id => $"c{number}-{id}");
@@ -42,6 +46,16 @@ internal static class EpubReader
             // Links to the chapter as a whole need a place to go.
             var start = part is [Heading { Id: null } h, ..] ? h with { Id = $"c{number}" } : part.FirstOrDefault() is Paragraph { Id: null } p ? p with { Id = $"c{number}" } : part.FirstOrDefault();
             blocks.AddRange(start is null ? part : [start, .. part.Skip(1)]);
+        }
+
+        string? Sheet(string file)
+        {
+            if (!sheets.TryGetValue(file, out var css))
+            {
+                sheets[file] = css = zip.Has(file) ? TextFile.Decode(zip.Bytes(file)) : null;
+            }
+
+            return css;
         }
 
         string? About(string name) => root.Descendants(Dc + name).Select(e => e.Value.Trim()).FirstOrDefault(v => v.Length > 0);

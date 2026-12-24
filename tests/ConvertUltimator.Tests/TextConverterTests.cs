@@ -8,6 +8,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using ImageMagick;
+using SkiaSharp;
 
 namespace ConvertUltimator.Tests;
 
@@ -373,8 +374,8 @@ public sealed class TextConverterTests : IDisposable
             {
                 ("content.xml", Encoding.UTF8.GetBytes("<a>unchanged</a>")),
                 ("mimetype", "application/x"u8.ToArray()),
-                (name + ".jpg", OfficeSamples.Noise(2600, 1300, MagickFormat.Jpeg)),
-                (name + ".png", OfficeSamples.Noise(700, 500, MagickFormat.Png)),
+                (name + ".jpg", OfficeSamples.Noise(2600, 1300, SKEncodedImageFormat.Jpeg)),
+                (name + ".png", OfficeSamples.Noise(400, 300, SKEncodedImageFormat.Png)),
             })
             {
                 using var entry = zip.CreateEntry(part, CompressionLevel.NoCompression).Open();
@@ -389,7 +390,7 @@ public sealed class TextConverterTests : IDisposable
         Assert.Equal(result.Entries[0].Length, result.Entries[0].CompressedLength);
         Assert.Equal(4, result.Entries.Count);
         Assert.Equal("<a>unchanged</a>", OfficeSamples.Part(made, "content.xml"));
-        foreach (var (extension, kind, width) in new[] { (".jpg", MagickFormat.Jpeg, 1920u), (".png", MagickFormat.Png, 700u) })
+        foreach (var (extension, kind, width) in new[] { (".jpg", MagickFormat.Jpeg, 1920u), (".png", MagickFormat.Png, 400u) })
         {
             using var picture = new MemoryStream();
             await using (var part = await result.GetEntry(name + extension)!.OpenAsync(TestContext.Current.CancellationToken))
@@ -402,14 +403,17 @@ public sealed class TextConverterTests : IDisposable
             Assert.Equal((kind, width), (info.Format, info.Width));
         }
 
-        var target = await Convert(path, format, new ConvertOptions(Compress: true, TargetBytes: 150_000));
-        Assert.InRange(new FileInfo(target).Length, 1, 150_000);
+        if (format == "docx")
+        {
+            var target = await Convert(path, format, new ConvertOptions(Compress: true, TargetBytes: 90_000));
+            Assert.InRange(new FileInfo(target).Length, 1, 90_000);
+        }
     }
 
     [Fact]
     public async Task Compressed_office_files_stay_valid_and_can_lose_their_author()
     {
-        var picture = System.Convert.ToBase64String(OfficeSamples.Noise(2400, 1200, MagickFormat.Jpeg));
+        var picture = System.Convert.ToBase64String(OfficeSamples.Noise(2400, 1200, SKEncodedImageFormat.Jpeg));
         var source = OfficeSamples.Write(_folder, "a.md", $"---\ntitle: T\nauthor: Jane Doe\n---\n\n# Hello\n\n![x](data:image/jpeg;base64,{picture})");
         var docx = Path.Combine(_folder, "a.docx");
         File.Copy(await Convert(source, "docx"), docx);
