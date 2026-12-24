@@ -85,11 +85,6 @@ public sealed partial class LaneViewModel : ObservableObject
 
     public LaneTotals Totals { get; private set; }
 
-    /// <summary>What has to be set up for some of these files.</summary>
-    public EngineSetup? Setup { get; private set; }
-
-    public int WaitingForSetup { get; private set; }
-
     /// <summary>The formats are the same, so the choice of target can stay.</summary>
     internal bool Covers(IReadOnlyList<FileFormat> formats) => Formats.Any(formats.Contains);
 
@@ -115,15 +110,11 @@ public sealed partial class LaneViewModel : ObservableObject
         CanPick = Targets.Count > 0;
 
         _decisions.Clear();
-        var joinSetup = Joins ? planner.JoinNeeds(Formats, Target!, options) : null;
         foreach (var format in Formats)
         {
-            _decisions[format] = !Joins ? planner.Decide(format, Target, options)
-                : joinSetup is null ? new Decision(Verdict.Ready, Target)
-                : new Decision(Verdict.NeedsSetup, Target, Setup: joinSetup, Reason: $"Waits for {joinSetup.Name}.");
+            _decisions[format] = Joins ? new Decision(Verdict.Ready, Target) : planner.Decide(format, Target, options);
         }
 
-        Setup = _decisions.Values.Select(d => d.Setup).FirstOrDefault(s => s is not null);
         foreach (var row in All)
         {
             row.Plan(_decisions[row.File.Format], Joins);
@@ -162,7 +153,6 @@ public sealed partial class LaneViewModel : ObservableObject
 
         Totals = totals;
         Pending = totals.Pending;
-        WaitingForSetup = totals.Setup;
         HasFailures = totals.Failed > 0;
         Summary = running && totals.InRun > 0 ? $"{Texts.Number(totals.Finished)} of {Texts.Number(totals.InRun)}"
             : totals.Done + totals.Failed + totals.AlreadySmall > 0 ? Join(
@@ -200,7 +190,6 @@ public sealed partial class LaneViewModel : ObservableObject
 public struct LaneTotals
 {
     public int Pending;
-    public int Setup;
     public int InRun;
     public int Finished;
     public int Done;
@@ -218,7 +207,6 @@ public struct LaneTotals
     public void Add(FileRow row, bool countOutput)
     {
         Pending += row.IsPending ? 1 : 0;
-        Setup += row.Decision.Verdict == Verdict.NeedsSetup && row.Stage == JobStage.Waiting ? 1 : 0;
         if (row.Decision.Verdict != Verdict.Ready)
         {
             return;
@@ -254,7 +242,6 @@ public struct LaneTotals
     public void Add(LaneTotals other)
     {
         Pending += other.Pending;
-        Setup += other.Setup;
         InRun += other.InRun;
         Finished += other.Finished;
         Done += other.Done;

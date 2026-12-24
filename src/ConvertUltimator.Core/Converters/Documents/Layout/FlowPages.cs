@@ -30,7 +30,7 @@ internal sealed class FlowPages
         _flow = flow;
         _ct = ct;
         _progress = progress;
-        _strips = new FlowStrips(new PageNumbers(1, pages, NumberKind.Decimal), 700, ct);
+        _strips = new FlowStrips(new PageNumbers(1, pages, NumberKind.Decimal), 700, ct) { LargerGap = flow.LargerGap };
     }
 
     /// <exception cref="ConversionException">When there would be too many pages.</exception>
@@ -321,7 +321,7 @@ internal sealed class FlowPages
         var end = i;
         for (; end < blocks.Count && end - i < 30 && blocks[end] is FlowParagraph { KeepWithNext: true } kept; end++)
         {
-            needed += FlowStrips.Before(kept, end > 0 ? blocks[end - 1] as FlowParagraph : null) + Strip.Total(_strips.Lay([kept with { Before = 0, After = 0 }], Area.Width)) + FlowStrips.After(kept, end + 1 < blocks.Count ? blocks[end + 1] as FlowParagraph : null);
+            needed += _strips.Before(kept, end > 0 ? blocks[end - 1] as FlowParagraph : null) + Strip.Total(_strips.Lay([kept with { Before = 0, After = 0 }], Area.Width)) + FlowStrips.After(kept, end + 1 < blocks.Count ? blocks[end + 1] as FlowParagraph : null);
         }
 
         if (end < blocks.Count)
@@ -397,7 +397,7 @@ internal sealed class FlowPages
         // Room above is left out at the top of a page, unless the document itself starts the page here.
         if (!(_fresh && _afterBreak))
         {
-            _y += FlowStrips.Before(paragraph, previous);
+            _y += _strips.Before(paragraph, previous);
         }
 
         var (left, width) = Area;

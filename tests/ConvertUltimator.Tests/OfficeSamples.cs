@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using ConvertUltimator.Core;
@@ -194,5 +195,50 @@ internal static class OfficeSamples
             ("META-INF/manifest.xml", $"<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{type}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>"),
             ("styles.xml", $"<office:document-styles {names}><office:automatic-styles><style:page-layout style:name=\"pl\"><style:page-layout-properties fo:page-width=\"{(kind == "presentation" ? "33.867cm" : "21cm")}\" fo:page-height=\"{(kind == "presentation" ? "19.05cm" : "29.7cm")}\" fo:margin=\"1cm\"/></style:page-layout>{blue}</office:automatic-styles><office:master-styles><style:master-page style:name=\"m\" style:page-layout-name=\"pl\" draw:style-name=\"dp\"/></office:master-styles></office:document-styles>"),
             ("content.xml", $"<office:document-content {names}><office:automatic-styles>{blue}</office:automatic-styles><office:body><office:{kind}>{body}</office:{kind}></office:body></office:document-content>"));
+    }
+
+    /// <summary>The old Office container with one stream in it.</summary>
+    internal static byte[] Compound(string name, byte[] content)
+    {
+        var sectors = (content.Length + 511) / 512;
+        var file = new byte[512 * (3 + sectors)];
+        ((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]).CopyTo(file);
+        void U32(int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(at), value);
+        file[30] = 9;
+        file[32] = 6;
+        U32(44, 1);
+        U32(48, 1);
+        U32(56, 4096);
+        U32(60, 0xFFFFFFFE);
+        U32(68, 0xFFFFFFFE);
+        file.AsSpan(76, 436).Fill(0xFF);
+        U32(76, 0);
+
+        // Sector 0 is the table of chains, 1 the folder, the rest the stream.
+        file.AsSpan(512, 512).Fill(0xFF);
+        U32(512, 0xFFFFFFFD);
+        U32(516, 0xFFFFFFFE);
+        for (var i = 0; i < sectors; i++)
+        {
+            U32(520 + (i * 4), i == sectors - 1 ? 0xFFFFFFFE : (uint)(i + 3));
+        }
+
+        void Entry(int at, string title, byte kind, uint child, uint start, uint size)
+        {
+            Encoding.Unicode.GetBytes(title).CopyTo(file, at);
+            BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(at + 64), (ushort)((title.Length + 1) * 2));
+            file[at + 66] = kind;
+            file[at + 67] = 1;
+            U32(at + 68, 0xFFFFFFFF);
+            U32(at + 72, 0xFFFFFFFF);
+            U32(at + 76, child);
+            U32(at + 116, start);
+            U32(at + 120, size);
+        }
+
+        Entry(1024, "Root Entry", 5, 1, 0xFFFFFFFE, 0);
+        Entry(1152, name, 2, 0xFFFFFFFF, 2, (uint)content.Length);
+        content.CopyTo(file, 1536);
+        return file;
     }
 }

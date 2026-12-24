@@ -16,7 +16,6 @@ public enum ScreenshotState
     Join,
     Picker,
     PickerSearch,
-    Setup,
     Running,
     Stopped,
     Done,

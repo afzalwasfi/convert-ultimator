@@ -40,7 +40,7 @@ internal static class FontBook
 
     private static readonly string[] Serifs = ["Times New Roman", "Liberation Serif", "Tinos", "DejaVu Serif", "Noto Serif"];
     private static readonly string[] Monos = ["Courier New", "Liberation Mono", "Cousine", "DejaVu Sans Mono", "Noto Sans Mono"];
-    private static readonly string[] Sans = ["Calibri", "Carlito", "Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans"];
+    private static readonly string[] Sans = ["Arial", "Liberation Sans", "Calibri", "Carlito", "DejaVu Sans", "Noto Sans"];
 
     private static readonly Lazy<Dictionary<string, string>> Installed = new(() =>
     {
@@ -76,6 +76,9 @@ internal static class FontBook
         Found.GetOrAdd((string.IsNullOrWhiteSpace(family) ? Default : Clean(family), bold, italic), Search);
 
     public static bool Has(string family) => Installed.Value.ContainsKey(family) || Shipped.ContainsKey((family.ToUpperInvariant(), false, false));
+
+    /// <summary>Whether another font on this computer has letters of the same width.</summary>
+    public static bool HasStandIn(string family) => Stand.TryGetValue(family, out var others) && others.Any(Has);
 
     /// <summary>"Arial,Bold", "@SimSun" and "Arial;Helvetica" are all ways files write a name.</summary>
     private static string Clean(string family) => family.Split(',', ';')[0].Trim().Trim('"', '\'').TrimStart('@') is { Length: > 0 } name ? name : Default;

@@ -92,19 +92,6 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public async Task A_missing_program_ends_with_3_and_can_be_set_up()
-    {
-        var file = Make("a.docx");
-        var (code, _, error) = await Run("convert", file, "--to", "pdf");
-        Assert.Equal(CliApp.SetupNeeded, code);
-        Assert.Contains("Add --setup to set it up", error, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_folder, "a.pdf")));
-
-        Assert.Equal(0, (await Run("convert", file, "--to", "pdf", "--setup")).Code);
-        Assert.True(File.Exists(Path.Combine(_folder, "a.pdf")));
-    }
-
-    [Fact]
     public async Task Merging_needs_files_that_go_together()
     {
         var (a, b, pdf) = (Make("a.png"), Make("b.jpg"), Make("c.pdf"));

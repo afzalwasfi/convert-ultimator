@@ -7,7 +7,7 @@ Bug reports and pull requests are welcome.
 
 ## Working on the code
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). FFmpeg and LibreOffice are optional; tests that need them are skipped without them.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). FFmpeg (on `PATH`) is optional; tests that need it are skipped without it. The packaging scripts fetch the FFmpeg that ships with the app. To use that one on Windows, run `packaging\windows\get-ffmpeg.ps1 -Destination artifacts\ffmpeg\win-x64` and set `CU_TEST_FFMPEG` to the full path of that folder.
 
 ```bash
 dotnet test
