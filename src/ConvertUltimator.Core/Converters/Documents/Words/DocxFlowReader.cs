@@ -18,6 +18,8 @@ internal sealed partial class DocxFlowReader
     private readonly WordNumbers _numbers;
     private readonly WordStyles _styles;
     private readonly bool _oldTables;
+    private readonly bool _largerGap;
+    private readonly WordFonts _fonts;
     private readonly Dictionary<string, byte[]?> _pictures = [];
 
     /// <summary>The part that is being read: text, header or notes. Each has its own links.</summary>
@@ -40,6 +42,8 @@ internal sealed partial class DocxFlowReader
         var styles = Related("styles");
         _numbers = new WordNumbers(Related("numbering"), styles, _theme);
         _styles = new WordStyles(styles, _theme, _numbers);
+        _fonts = new WordFonts(Related("fontTable"));
+        _largerGap = _settings.Child("compat").Switch("doNotUseHTMLParagraphAutoSpacing") != true;
 
         // Until Word 2010 the text in the first cell stood under the text above, and the table reached into the margin.
         var mode = _settings.Child("compat").Children("compatSetting").FirstOrDefault(c => c.Attr("name") == "compatibilityMode").Attr("val");
@@ -126,6 +130,7 @@ internal sealed partial class DocxFlowReader
             EvenAndOdd = _settings.Switch("evenAndOddHeaders") == true,
             Paper = paper,
             DefaultTab = Tab(),
+            LargerGap = _largerGap,
         };
 
         void Finish(XElement? properties)
@@ -302,7 +307,7 @@ internal sealed partial class DocxFlowReader
     }
 
     /// <summary>"Automatic" room between paragraphs works as on web pages: the larger one counts, and none at the edges.</summary>
-    private static void AutoSpaces(List<FlowBlock> blocks, Dictionary<FlowBlock, (bool Before, bool After)> auto, bool inCell)
+    private void AutoSpaces(List<FlowBlock> blocks, Dictionary<FlowBlock, (bool Before, bool After)> auto, bool inCell)
     {
         if (auto.Count == 0)
         {
@@ -320,7 +325,7 @@ internal sealed partial class DocxFlowReader
             var before = own.Before ? i == 0 || (paragraph.List is not null && above?.List is not null) ? 0 : 14 : paragraph.Before;
             var next = i + 1 < blocks.Count ? blocks[i + 1] as FlowParagraph : null;
             var after = own.After ? (inCell && i == blocks.Count - 1) || (paragraph.List is not null && next?.List is not null) ? 0 : 14 : paragraph.After;
-            if (own.Before && above is not null)
+            if (own.Before && above is not null && !_largerGap)
             {
                 before = Math.Max(0, before - above.After);
             }

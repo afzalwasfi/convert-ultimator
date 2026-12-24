@@ -155,9 +155,10 @@ internal sealed partial class DocxFlowReader
             var bullet = next.Level.Format == "bullet";
             var text = SignFonts.Read(next.Text, font, all: bullet);
             var shown = reader.LookOf(run, Letters.Latin, null);
-            if (bullet && text.Length == 1 && text[0] is '\u00B7')
+            if (bullet && text is "·" or "•" && SignFonts.Is(font))
             {
-                text = "•";
+                // The bullet of the sign fonts is a large one; so is Calibri's.
+                (text, shown) = ("•", shown with { Font = "Calibri" });
             }
 
             return new ListMark(text, shown, next.Id, look.Level ?? 0, !bullet && next.Level.Format != "none", next.Number, DocxFlowReader.KindOf(next.Level.Format) ?? NumberKind.Decimal, next.Level.Follow, next.Level.Side);
@@ -302,7 +303,7 @@ internal sealed partial class DocxFlowReader
                 _fields.Pop();
                 if (field.Form is { } form)
                 {
-                    Say(form, look, null);
+                    Say(form, form is "☒" or "☐" ? look with { Ascii = "Segoe UI Symbol", Bold = false, Italic = false, Size = (look.Size ?? reader._styles.Run.Size ?? 10) * 1.15f } : look, null);
                 }
             }
         }
@@ -553,13 +554,13 @@ internal sealed partial class DocxFlowReader
         var behind = back ?? _behind;
         return new Look
         {
-            Font = font ?? "Times New Roman",
+            Font = _fonts.Find(font ?? "Times New Roman"),
             Size = (complex ? look.ComplexSize ?? look.Size : look.Size) ?? 10,
             Bold = (complex ? look.ComplexBold ?? false : look.Bold) == true,
             Italic = (complex ? look.ComplexItalic ?? false : look.Italic) == true,
             Underline = look.Underline == true,
             Strike = look.Strike == true,
-            Color = look.Color ?? (behind is { Alpha: > 128 } dark && ((dark.Red * 0.3f) + (dark.Green * 0.59f) + (dark.Blue * 0.11f)) < 60 ? SKColors.White : SKColors.Black),
+            Color = look.Color ?? (behind is { Alpha: > 128 } dark && ((dark.Red * 0.3f) + (dark.Green * 0.59f) + (dark.Blue * 0.11f)) < 75 ? SKColors.White : SKColors.Black),
             Back = back,
             Script = look.Script ?? Script.None,
             Case = look.Caps == true ? Case.Upper : look.SmallCaps == true ? Case.Small : Case.AsIs,

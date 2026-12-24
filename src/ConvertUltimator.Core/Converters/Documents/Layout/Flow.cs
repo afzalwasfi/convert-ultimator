@@ -22,6 +22,9 @@ internal sealed record Flow(IReadOnlyList<Section> Sections)
     public SKColor? Paper { get; init; }
 
     public float DefaultTab { get; init; } = 36;
+
+    /// <summary>Between two paragraphs the larger distance counts, as on web pages, and not both together.</summary>
+    public bool LargerGap { get; init; }
 }
 
 internal enum SectionStart

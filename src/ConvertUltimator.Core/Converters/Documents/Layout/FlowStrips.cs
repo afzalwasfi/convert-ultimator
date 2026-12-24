@@ -82,6 +82,9 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
 
     public bool UsedTotal { get; private set; }
 
+    /// <summary>See <see cref="Flow.LargerGap"/>.</summary>
+    public bool LargerGap { get; init; }
+
     public List<Strip> Lay(IReadOnlyList<FlowBlock> blocks, float width, int depth = 0)
     {
         ct.ThrowIfCancellationRequested();
@@ -214,8 +217,10 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
         }
     }
 
-    public static float Before(FlowParagraph paragraph, FlowParagraph? previous) =>
-        paragraph.Snug && previous is not null && previous.Style == paragraph.Style ? 0 : paragraph.Before;
+    public float Before(FlowParagraph paragraph, FlowParagraph? previous) =>
+        paragraph.Snug && previous is not null && previous.Style == paragraph.Style ? 0
+        : LargerGap && previous is not null ? Math.Max(0, paragraph.Before - After(previous, paragraph))
+        : paragraph.Before;
 
     public static float After(FlowParagraph paragraph, FlowParagraph? next) =>
         paragraph.Snug && next is not null && next.Style == paragraph.Style ? 0 : paragraph.After;
@@ -331,7 +336,15 @@ internal sealed class FlowStrips(PageNumbers numbers, float tallest, Cancellatio
             }
         }
 
-        return new SetText(pieces, paragraph.Setting, paragraph.End);
+        var setting = paragraph.Setting;
+        if (paragraph.List is { Text.Length: > 0, Side: Side.Center or Side.Right } mark)
+        {
+            // Such a number ends where others start, or has its middle there.
+            var wide = new SetText([new TextPiece(mark.Text, mark.Look)], Setting.Default).Lines(10_000)[0].Width;
+            setting = setting with { First = setting.First - (mark.Side == Side.Right ? wide : wide / 2) };
+        }
+
+        return new SetText(pieces, setting, paragraph.End);
     }
 
     private BoxPiece Box(PicturePiece picture, float room)
