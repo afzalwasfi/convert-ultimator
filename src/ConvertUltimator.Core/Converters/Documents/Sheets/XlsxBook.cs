@@ -20,6 +20,7 @@ internal sealed class XlsxBook
     private readonly XlsxStyles _styles;
     private readonly List<int> _formats = [];
     private readonly List<object> _shared = [];
+    private readonly List<(WorkSheet Sheet, string Part)> _later = [];
     private long _budget = MostCells;
 
     private XlsxBook(ZipGuard zip, string main, XElement root, CancellationToken ct)
@@ -66,6 +67,13 @@ internal sealed class XlsxBook
         }
 
         PrintNames.Apply(_book);
+
+        // Charts may show cells of sheets that come later.
+        foreach (var (sheet, part) in _later)
+        {
+            ReadDrawing(sheet, part);
+        }
+
         var about = zip.Xml("docProps/core.xml")?.Root;
         _book.Title = XlsxStyles.Child(about, "title")?.Value;
         _book.Author = XlsxStyles.Child(about, "creator")?.Value;
@@ -217,6 +225,7 @@ internal sealed class XlsxBook
                 {
                     EvenDiffers = XlsxStyles.Flag(e, "differentOddEven") == true,
                     FirstDiffers = XlsxStyles.Flag(e, "differentFirst") == true,
+                    HeaderScales = XlsxStyles.Flag(e, "scaleWithDoc") ?? true,
                     Header = XlsxStyles.Child(e, "oddHeader")?.Value,
                     Footer = XlsxStyles.Child(e, "oddFooter")?.Value,
                     EvenHeader = XlsxStyles.Child(e, "evenHeader")?.Value,
@@ -232,7 +241,7 @@ internal sealed class XlsxBook
                 sheet.Print = sheet.Print with { ColumnBreaks = [.. Breaks()] };
                 break;
             case "drawing" when LinkId(e) is { } drawing && links.TryGetValue(drawing, out var part) && !part.Outside:
-                ReadDrawing(sheet, part.Target);
+                _later.Add((sheet, part.Target));
                 break;
             case "tableParts":
                 foreach (var table in e.Elements())
@@ -260,6 +269,7 @@ internal sealed class XlsxBook
             Width = paper?.Width ?? print.Width,
             Height = paper?.Height ?? print.Height,
             Landscape = (string?)e.Attribute("orientation") == "landscape",
+            DirectionKnown = (string?)e.Attribute("orientation") is "landscape" or "portrait",
             Scale = Math.Clamp(XlsxStyles.Int(e, "scale") is { } scale and > 0 ? scale : 100, 10, 400) / 100f,
             FitWide = XlsxStyles.Int(e, "fitToWidth") ?? 1,
             FitTall = XlsxStyles.Int(e, "fitToHeight") ?? 1,
@@ -519,7 +529,7 @@ internal sealed class XlsxBook
         if (_zip.Xml(part)?.Root is { } root)
         {
             var links = Links(part);
-            XlsxDrawings.Read(root, sheet, _theme, id => links.TryGetValue(id, out var link) && !link.Outside && _zip.Has(link.Target) ? _zip.Bytes(link.Target) : null, id => links.TryGetValue(id, out var link) && !link.Outside ? _zip.Xml(link.Target)?.Root : null);
+            XlsxDrawings.Read(root, sheet, _theme, id => links.TryGetValue(id, out var link) && !link.Outside && _zip.Has(link.Target) ? _zip.Bytes(link.Target) : null, id => links.TryGetValue(id, out var link) && !link.Outside ? _zip.Xml(link.Target)?.Root : null, formula => ChartCells.Find(_book, formula));
         }
     }
 }

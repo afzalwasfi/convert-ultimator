@@ -512,7 +512,7 @@ internal sealed class CellPainter(Workbook book, WorkSheet sheet, SheetSizes siz
             return;
         }
 
-        var shown = NumberCode.Show(cell, style.Format, book);
+        var shown = book.Show(cell, style.Format);
         var look = shown.Color is { } color ? style.Font with { Color = color } : style.Font;
         var text = shown.Text;
         if (text.Length == 0)
