@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Convert Ultimator
+GenericName=File Converter
+Comment=Convert, resize and compress many files at once
+Exec=convert-ultimator %F
+Icon=convert-ultimator
+Terminal=false
+Categories=Utility;FileTools;
+Keywords=convert;converter;compress;resize;pdf;docx;image;photo;video;audio;mp4;mp3;
+StartupNotify=true
+StartupWMClass=ConvertUltimator
