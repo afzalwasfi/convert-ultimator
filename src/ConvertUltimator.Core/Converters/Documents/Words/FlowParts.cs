@@ -218,6 +218,16 @@ internal static class FlowParts
         return data.ToArray();
     }
 
+    /// <summary>The table with a width for each column, for formats that don't fit columns to what is in them.</summary>
+    public static FlowTable WithWidths(FlowTable table, float room, bool largerGap, CancellationToken ct)
+    {
+        var strips = new FlowStrips(new PageNumbers(1, 1, NumberKind.Decimal), 700, ct) { LargerGap = largerGap };
+        return table with { Columns = TablePlan.Widths(strips, table, Math.Max(20, room)) };
+    }
+
+    /// <summary>The width that text has in a section.</summary>
+    public static float RoomOf(Section section) => section.Columns.Count > 1 ? section.Columns[0].Width : section.PageWidth - section.Left - section.Right;
+
     /// <summary>The distance from the top of the page to the text where a header with a fixed gap pushes it down. Other formats have no such gap.</summary>
     public static Section WithRoom(Section section, bool largerGap, CancellationToken ct)
     {

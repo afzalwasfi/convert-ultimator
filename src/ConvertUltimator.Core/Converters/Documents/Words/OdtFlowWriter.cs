@@ -36,6 +36,10 @@ internal sealed partial class OdtFlowWriter
     private int _footCount;
     private int _endCount;
     private bool _inNote;
+
+    /// <summary>The width there is for a table.</summary>
+    private float _room;
+
     private Look? _footMark;
     private Look? _endMark;
 
@@ -153,6 +157,7 @@ internal sealed partial class OdtFlowWriter
                 _break = section.FirstNumber is { } first && first > 0 ? $" style:page-number=\"{first}\"" : string.Empty;
             }
 
+            _room = FlowParts.RoomOf(section);
             var (left, right) = (section.Left - page.Left, section.Right - page.Right);
             var part = (section.Columns.Count > 1 && !wholePage) || (goesOn && (Math.Abs(left) > 1 || Math.Abs(right) > 1));
             if (part)
@@ -228,6 +233,7 @@ internal sealed partial class OdtFlowWriter
         _layouts.Append(header ? Room("header", top - Math.Min(s.HeaderAt, top), s.HeaderGap, "bottom", s.Top < 0) : "<style:header-style/>").Append(footer ? Room("footer", bottom - Math.Min(s.FooterAt, bottom), s.FooterGap, "top", s.Bottom < 0) : "<style:footer-style/>").Append("</style:page-layout>");
 
         var (outside, pool, marks) = (_out, _looks.Pool, (_break, _master));
+        _room = s.PageWidth - s.Left - s.Right;
         (_out, _looks.Pool, _break, _master) = (_masters, _pages, string.Empty, string.Empty);
         _out.Append($"<style:master-page style:name=\"{name}\"{(number == 1 ? string.Empty : $" style:display-name=\"Page {number}\"")} style:page-layout-name=\"Layout{number}\">");
         if (header)
@@ -611,6 +617,11 @@ internal sealed partial class OdtFlowWriter
 
     private void Table(FlowTable table, int depth)
     {
+        if (table.Fit || table.Columns.Count == 0 || table.Columns.Any(c => c <= 0))
+        {
+            table = FlowParts.WithWidths(table, _room, _flow.LargerGap, _ct) with { Fit = false };
+        }
+
         if (table.Float is { } place && depth < MostDepth)
         {
             // It stands in a box that text goes around.
@@ -635,14 +646,14 @@ internal sealed partial class OdtFlowWriter
         for (var i = 0; i < table.Rows.Count; i++)
         {
             _ct.ThrowIfCancellationRequested();
-            Row(table.Rows[i], table.Columns.Count, depth);
+            Row(table.Rows[i], table.Columns, depth);
             _out.Append(i + 1 == headers ? "</table:table-header-rows>" : string.Empty);
         }
 
         _out.Append("</table:table>");
     }
 
-    private void Row(FlowRow row, int columns, int depth)
+    private void Row(FlowRow row, IReadOnlyList<float> columns, int depth)
     {
         var height = row.Height <= 0 ? string.Empty : row.Exact ? $" style:row-height=\"{Length(row.Height)}\"" : $" style:min-row-height=\"{Length(row.Height)}\"";
         var look = _looks.Pool.Name("Row", "table-row", null, string.Empty, $"<style:table-row-properties{height} fo:keep-together=\"{(row.KeepTogether ? "always" : "auto")}\"/>");
@@ -650,7 +661,7 @@ internal sealed partial class OdtFlowWriter
         var at = 0;
         if (row.Skip > 0)
         {
-            Cell(new FlowCell([]) { Columns = row.Skip }, depth);
+            Cell(new FlowCell([]) { Columns = row.Skip }, 0, depth);
             at = row.Skip;
         }
 
@@ -662,27 +673,30 @@ internal sealed partial class OdtFlowWriter
             }
             else
             {
-                Cell(cell, depth);
+                Cell(cell, columns.Skip(at).Take(cell.Columns).Sum(), depth);
             }
 
             at += Math.Max(1, cell.Columns);
         }
 
-        if (at < columns)
+        if (at < columns.Count)
         {
-            Cell(new FlowCell([]) { Columns = columns - at }, depth);
+            Cell(new FlowCell([]) { Columns = columns.Count - at }, 0, depth);
         }
 
         _out.Append("</table:table-row>");
     }
 
-    private void Cell(FlowCell cell, int depth)
+    private void Cell(FlowCell cell, float width, int depth)
     {
         var place = cell.TextAt switch { Side.Center => "middle", Side.Right => "bottom", _ => "top" };
         var turn = cell.Turn switch { 90 => " style:writing-mode=\"tb-rl\"", 270 => " style:writing-mode=\"bt-lr\"", _ => string.Empty };
         var look = _looks.Pool.Name("Cell", "table-cell", null, string.Empty, $"<style:table-cell-properties style:vertical-align=\"{place}\" fo:background-color=\"{OdtLooks.Color(cell.Shade)}\"{OdtLooks.Lines(cell.Border, cell.Padding)}{turn}/>");
         _out.Append($"<table:table-cell table:style-name=\"{look}\"{(cell.Columns > 1 ? $" table:number-columns-spanned=\"{cell.Columns}\"" : string.Empty)}{(cell.Rows > 1 ? $" table:number-rows-spanned=\"{cell.Rows}\"" : string.Empty)} office:value-type=\"string\">");
+        var room = _room;
+        _room = width - cell.Padding.Left - cell.Padding.Right;
         Blocks(cell.Blocks.Count == 0 ? [new FlowParagraph([])] : cell.Blocks, depth + 1);
+        _room = room;
         _out.Append("</table:table-cell>").Append(string.Concat(Enumerable.Repeat("<table:covered-table-cell/>", Math.Max(0, cell.Columns - 1))));
     }
 }

@@ -100,7 +100,10 @@ internal sealed partial class OdtFlowWriter
             }
 
             _out.Append($"<draw:frame{anchor} draw:z-index=\"{number}\" draw:style-name=\"{look}\" draw:name=\"Box{number}\"{place}><draw:text-box{(piece.Grows ? $" fo:min-height=\"{Length(Math.Max(1, piece.Height))}\"" : string.Empty)}>");
+            var room = _room;
+            _room = piece.Width - p.Left - p.Right;
             Blocks(piece.Blocks, depth + 1);
+            _room = room;
             _out.Append("</draw:text-box></draw:frame>");
             return;
         }
