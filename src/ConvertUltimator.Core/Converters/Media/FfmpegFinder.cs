@@ -3,7 +3,7 @@ namespace ConvertUltimator.Core.Converters.Media;
 public sealed record FfmpegTools(string Ffmpeg, string Ffprobe);
 
 /// <summary>
-/// Finds the FFmpeg programs. They ship in a folder next to the app. The .deb uses the system's instead,
+/// Finds the FFmpeg programs. They ship in a folder next to the app, with the libraries that both share. The .deb uses the system's instead,
 /// and so does a build made without the packaging scripts.
 /// </summary>
 public sealed class FfmpegFinder
@@ -23,7 +23,7 @@ public sealed class FfmpegFinder
 
     private IEnumerable<string> Places()
     {
-        yield return Path.Combine(_appFolder, "ffmpeg");
+        yield return Path.Combine(_appFolder, "ffmpeg", "bin");
         foreach (var entry in (_path ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             // A relative entry would run whatever lies in the current folder.

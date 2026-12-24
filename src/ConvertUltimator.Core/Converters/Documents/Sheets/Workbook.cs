@@ -413,6 +413,9 @@ internal sealed record PrintSettings
 
     public bool Landscape { get; init; }
 
+    /// <summary>The file says which way the paper goes, so the app must not turn it.</summary>
+    public bool DirectionKnown { get; init; }
+
     public float Left { get; init; } = 50.4f;
 
     public float Right { get; init; } = 50.4f;
@@ -477,6 +480,9 @@ internal sealed record PrintSettings
     public bool FirstDiffers { get; init; }
 
     public int? FirstPage { get; init; }
+
+    /// <summary>Whether headers get smaller together with the cells.</summary>
+    public bool HeaderScales { get; init; } = true;
 
     /// <summary>Whether someone chose how it should be cut into pages. If not, the app may choose.</summary>
     public bool Chosen => Fit || Scale != 1 || Areas.Count > 0 || RowBreaks.Count > 0 || ColumnBreaks.Count > 0;
@@ -675,6 +681,16 @@ internal sealed class Workbook
 
         return at;
     }
+
+    /// <summary>What a cell shows with this format code.</summary>
+    public ShownText Show(in SheetCell cell, string format) => cell.Kind switch
+    {
+        CellKind.Number => NumberCode.Get(format).Show(cell.Number, From1904, Culture),
+        CellKind.Text => NumberCode.Get(format).Show(cell.Text),
+        CellKind.Flag => new ShownText(cell.Number != 0 ? "TRUE" : "FALSE"),
+        CellKind.Error => new ShownText(cell.Text),
+        _ => new ShownText(string.Empty),
+    };
 
     public CellStyle StyleAt(int index) => index >= 0 && index < Styles.Count ? Styles[index] : Styles[0];
 

@@ -13,6 +13,9 @@ internal enum DocPart
     LetterPages = 12,
     ParagraphPages = 13,
     Fonts = 15,
+    Fields = 16,
+    HeaderFields = 17,
+    NoteFields = 18,
     Bookmarks = 21,
     BookmarkStarts = 22,
     Options = 31,
@@ -21,9 +24,12 @@ internal enum DocPart
     HeaderShapes = 41,
     EndNoteRefs = 46,
     EndNoteTexts = 47,
+    EndNoteFields = 48,
     Drawings = 50,
     Boxes = 56,
+    BoxFields = 57,
     HeaderBoxes = 58,
+    HeaderBoxFields = 59,
     Lists = 73,
     ListUses = 74,
 }
@@ -605,7 +611,10 @@ internal static class DocFonts
                 text = end < 0 ? text : text[..end];
             }
 
-            fonts.Add((text, font.U8(3)));
+            // The other name comes right after, and the first byte tells the kind of letters.
+            int other = font.U8(4);
+            var more = isOld || other == 0 ? "" : Encoding.Unicode.GetString(name.Part(other * 2L, name.Length));
+            fonts.Add((Known(text, more.Split('\0')[0], (font.U8(0) >> 4) & 7), font.U8(3)));
             at += 1 + bytes[at];
             if (bytes.U8(at) == 0 && isOld)
             {
@@ -614,6 +623,35 @@ internal static class DocFonts
         }
 
         return fonts;
+    }
+
+    /// <summary>The name of a font, without what older Windows added for its language, and what to use when it is missing.</summary>
+    /// <param name="kind">1 for fonts like Times, 2 like Arial, 3 like Courier.</param>
+    public static string Known(string name, string? other, int kind)
+    {
+        name = name.Trim().TrimStart('@');
+        foreach (var end in new[] { " CYR", " CE", " Greek", " TUR", " Baltic", " (Hebrew)", " (Arabic)", " (Vietnamese)", " (Thai)" })
+        {
+            if (name.EndsWith(end, StringComparison.OrdinalIgnoreCase) && name.Length > end.Length)
+            {
+                name = name[..^end.Length].Trim();
+            }
+        }
+
+        var usual = kind switch
+        {
+            1 => "Times New Roman",
+            2 => "Arial",
+            3 => "Courier New",
+            _ => null,
+        };
+        var instead = !string.IsNullOrWhiteSpace(other) && Layout.FontBook.Has(other.Trim()) ? other.Trim() : usual;
+        if (name.Length > 0 && instead is not null)
+        {
+            Layout.FontBook.Suggest(name, instead);
+        }
+
+        return name;
     }
 
     public static int CodePage(int charset) => charset switch

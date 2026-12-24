@@ -5,7 +5,9 @@ using ConvertUltimator.Core.Converters.Documents.Office;
 using ConvertUltimator.Core.Converters.Documents.Old;
 using ConvertUltimator.Core.Converters.Documents.Sheets;
 using ConvertUltimator.Core.Converters.Documents.Slides;
+using ConvertUltimator.Core.Converters.Documents.Slides.Ppt;
 using ConvertUltimator.Core.Converters.Documents.Slides.Pptx;
+using ConvertUltimator.Core.Converters.Documents.Tables;
 using ConvertUltimator.Core.Converters.Documents.Words;
 using ConvertUltimator.Core.Formats;
 
@@ -17,7 +19,6 @@ namespace ConvertUltimator.Core.Converters.Documents;
 /// </summary>
 public sealed class OfficeConverter(IAppLog log) : IConverter
 {
-    // Text formats are made into docx or xlsx first, which TextConverter does well.
     private static readonly FrozenSet<string> Texts = ["txt", "md", "html", "epub"];
     private static readonly FrozenSet<string> Lists = ["csv", "tsv"];
     private static readonly FrozenSet<string> Words = ["docx", "doc", "odt", "rtf"];
@@ -76,21 +77,33 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
             throw new ConversionException(PasswordCheck.Message);
         }
 
-        if (PasswordCheck.IsUnreadable(input, from))
+        if (!Texts.Contains(from) && !Lists.Contains(from))
         {
-            throw new ConversionException("This file is damaged or is not what its name says.");
+            // What is inside counts, not the name: exports of web sites are often pages or text called .doc or .xls.
+            var real = RealKind.Of(input, from);
+            if (real is null || !(Family(real) == Family(from) || (Family(real) == "any" && Family(from) != "slides")))
+            {
+                throw new ConversionException("This file is damaged or is not what its name says.");
+            }
+
+            from = real;
         }
 
         var name = Path.GetFileNameWithoutExtension(input);
-        if (Texts.Contains(from) || Lists.Contains(from))
+        if (Lists.Contains(from) || (from == "html" && Family(request.From.Id) == "tables"))
         {
-            var bridge = FileFormats.Get(Texts.Contains(from) ? "docx" : "xlsx");
-            var path = Path.Combine(request.WorkFolder, "bridge" + bridge.Extension);
-            await Task.Run(() => TextConverter.Convert(input, request.From, bridge, path, request.WorkFolder, ct), ct).ConfigureAwait(false);
-            (input, from) = (path, bridge.Id);
+            var path = Path.Combine(request.WorkFolder, "bridge.xlsx");
+            await Task.Run(() => MakeBook(input, FileFormats.Get(from), path, request.WorkFolder, name, ct), ct).ConfigureAwait(false);
+            (input, from) = (path, "xlsx");
         }
 
         ZipGuard.CheckFile(input);
+        if (from == to)
+        {
+            // Only its name was wrong, or it was made for this just now.
+            File.Copy(input, request.Output, overwrite: true);
+            return new ConversionOutput([request.Output]);
+        }
 
         // Pages are drawn once, as a PDF; pictures and smaller PDFs are made from that.
         var options = request.Options;
@@ -99,19 +112,22 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         {
             var pages = Path.Combine(request.WorkFolder, "pages.pdf");
             await Task.Run(() => Write(input, from, "pdf", pages, name, new Part(progress, 0, 0.7), ct), ct).ConfigureAwait(false);
-            return await _pdf.ConvertAsync(request with { Inputs = [pages], From = FileFormats.Get("pdf") }, new Part(progress, 0.7, 1), ct).ConfigureAwait(false);
+            return await _pdf.ConvertAsync(request with { Inputs = [pages], From = FileFormats.Get("pdf"), Options = options with { Compress = options.Compress || options.Quality is not null } }, new Part(progress, 0.7, 1), ct).ConfigureAwait(false);
         }
 
-        // Plain formats are written by TextConverter, so they look the same whatever they were made from.
-        var middle = Words.Contains(from) && !Words.Contains(to) ? "docx" : Books.Contains(from) && !Books.Contains(to) ? "xlsx" : null;
-        if (middle is not null && to != "pdf")
+        // Tables in plain formats are written by TextConverter, so they look the same whatever they were made from.
+        if (Books.Contains(from) && !Books.Contains(to) && to != "pdf")
         {
-            var path = Path.Combine(request.WorkFolder, "middle." + middle);
             return await Task.Run(
                 () =>
                 {
-                    Write(input, from, middle, path, name, new Part(progress, 0, 0.8), ct);
-                    var made = TextConverter.Convert(path, FileFormats.Get(middle), request.To, request.Output, request.WorkFolder, ct, name);
+                    var path = from == "xlsx" ? input : Path.Combine(request.WorkFolder, "middle.xlsx");
+                    if (path != input)
+                    {
+                        Write(input, from, "xlsx", path, name, new Part(progress, 0, 0.8), ct);
+                    }
+
+                    var made = TextConverter.Convert(path, FileFormats.Get("xlsx"), request.To, request.Output, request.WorkFolder, ct, name);
                     progress.Report(1);
                     return made;
                 },
@@ -123,9 +139,36 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
         return new ConversionOutput([request.Output]);
     }
 
+    /// <summary>Which model a format is read into. Web pages can hold both text and tables.</summary>
+    private static string Family(string format) => format switch
+    {
+        "html" => "any",
+        _ when Words.Contains(format) || Texts.Contains(format) => "text",
+        _ when Books.Contains(format) || Lists.Contains(format) => "tables",
+        _ => "slides",
+    };
+
+    /// <summary>Lists, and web pages under an Excel name.</summary>
+    private static void MakeBook(string input, FileFormat from, string path, string workFolder, string name, CancellationToken ct)
+    {
+        if (from.Id != "html")
+        {
+            TextConverter.Convert(input, from, FileFormats.Get("xlsx"), path, workFolder, ct, name);
+            return;
+        }
+
+        var rows = PageRows.Of(TextConverter.ReadText(input, "html", ct)).ToList();
+        if (rows.Count == 0)
+        {
+            throw new ConversionException("There is no text in this file.");
+        }
+
+        XlsxWriter.Write(rows, path, ct);
+    }
+
     private static void Write(string input, string from, string to, string output, string name, IProgress<double> progress, CancellationToken ct)
     {
-        if (Words.Contains(from))
+        if (Words.Contains(from) || Texts.Contains(from))
         {
             WriteFlow(ReadFlow(input, from, ct), to, output, name, progress, ct);
         }
@@ -143,6 +186,7 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
     {
         "docx" => DocxFlowReader.Read(input, ct),
         "doc" => DocReader.Read(input, ct),
+        "txt" or "md" or "html" or "epub" => SimpleToFlow.Make(TextConverter.ReadText(input, from, ct), ct),
         _ => throw new NotSupportedException(from),
     };
 
@@ -153,6 +197,9 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
             case "pdf":
                 var pages = FlowPages.Lay(flow, new Part(progress, 0, 0.8), ct);
                 PdfPress.Write(pages, output, flow.Title is { Length: > 0 } title ? title : name, flow.Author, new Part(progress, 0.8, 1), ct);
+                break;
+            case "txt" or "md" or "html" or "epub":
+                TextConverter.WriteText(FlowToSimple.Make(flow, ct), to, output, name, ct);
                 break;
             default:
                 throw new NotSupportedException(to);
@@ -180,6 +227,7 @@ public sealed class OfficeConverter(IAppLog log) : IConverter
     private static Deck ReadDeck(string input, string from, CancellationToken ct) => from switch
     {
         "pptx" => PptxReader.Read(input, ct),
+        "ppt" => PptReader.Read(input, ct),
         _ => throw new NotSupportedException(from),
     };
 

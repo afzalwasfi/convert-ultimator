@@ -12,6 +12,9 @@ internal static class SheetPrinter
     /// <summary>Text at half its size, 5.5 points, can still be read on paper.</summary>
     private const float LeastScale = 0.5f;
 
+    /// <summary>From this size on there is no reason to turn the paper.</summary>
+    private const float GoodScale = 0.65f;
+
     public static void WritePdf(Workbook book, string output, string? fileName, IProgress<double>? progress, CancellationToken ct)
     {
         var pages = Pages(book, fileName, ct);
@@ -131,7 +134,9 @@ internal static class SheetPrinter
             }
 
             var words = CellWords.Lines(text, look, null)[0];
-            words.Draw(page, place.MidX - (words.Width / 2), place.Bottom - 1 - words.Down, 1);
+            words.Draw(page, place.MidX - (words.Width / 2), place.MidY + ((words.Up - words.Down) / 2), 1);
+            page.Line(place.Left, place.Top, place.Right, place.Top, 0.35f, line);
+            page.Line(place.Left, place.Top, place.Left, place.Bottom, 0.35f, line);
             page.Line(place.Left, place.Bottom, place.Right, place.Bottom, 0.35f, line);
             page.Line(place.Right, place.Top, place.Right, place.Bottom, 0.35f, line);
         }
@@ -157,7 +162,8 @@ internal static class SheetPrinter
                 }
 
                 var room = Math.Max(10, width - print.Left - print.Right);
-                var lines = new SetText(parts[i], new Setting { Side = i switch { 0 => Side.Left, 1 => Side.Center, _ => Side.Right } }).Lines(room);
+                var scale = print.HeaderScales && print.Chosen ? Math.Clamp(plan.Scale, 0.4f, 1.5f) : 1;
+                var lines = new SetText(parts[i].Select(p => p is TextPiece text ? text with { Look = text.Look with { Size = text.Look.Size * scale } } : p), new Setting { Side = i switch { 0 => Side.Left, 1 => Side.Center, _ => Side.Right } }).Lines(room);
                 var y = below ? height - print.FooterAt - lines.Sum(l => l.Height) : print.HeaderAt;
                 foreach (var line in lines)
                 {
@@ -248,32 +254,48 @@ internal static class SheetPrinter
         return full;
     }
 
-    /// <summary>Nobody said how to print this sheet. One that is too wide is turned and made smaller, as columns spread over many pages are hard to read.</summary>
+    /// <summary>
+    /// Nobody said how to print this sheet. One that is too wide is made smaller, as columns spread over many pages are hard to read.
+    /// The paper is only turned when the file doesn't say which way it goes, and when that keeps more columns together.
+    /// </summary>
     private static (PrintSettings Print, float Scale) Choose(PrintSettings print, SheetSizes sizes, CellArea used)
     {
         var wide = sizes.Left(used.LastColumn + 1);
-        var room = Room(print);
-        if (wide <= room + 0.5f)
+        if (wide <= Room(print) + 0.5f)
         {
             return (print, 1);
         }
 
-        if (wide * 0.8f <= room)
+        var (scale, parts) = Shrink(print);
+        if (print.DirectionKnown || print.Landscape || (parts == 1 && scale >= GoodScale))
         {
-            return (print, room / wide);
+            return (print, scale);
         }
 
         var turned = print with { Landscape = true };
-        var scale = Room(turned) / wide;
-        if (scale < LeastScale && print.Left > 36 && print.Right > 36)
-        {
-            // Narrow margins win a little more.
-            turned = turned with { Left = 28.8f, Right = 28.8f };
-            scale = Room(turned) / wide;
-        }
+        var (other, fewer) = Shrink(turned);
+        return fewer < parts || (fewer == 1 && parts == 1) ? (turned, other) : (print, scale);
 
-        // What doesn't fit even then goes to more pages, but not smaller than needed for that many.
-        return (turned, scale >= LeastScale ? Math.Min(1, scale) : Math.Clamp(Room(turned) * MathF.Ceiling(wide * LeastScale / Room(turned)) / wide * 0.97f, LeastScale, 0.75f));
+        // Onto one page if it stays readable. If not, onto as few as that allows, with letters as large as fit those.
+        (float Scale, int Parts) Shrink(PrintSettings p)
+        {
+            var room = Room(p);
+            if (room / wide >= LeastScale)
+            {
+                return (Math.Min(1, room / wide), 1);
+            }
+
+            var count = Cut(p, sizes, used, LeastScale).Across.Count;
+            for (var percent = 100; percent > LeastScale * 100; percent -= 5)
+            {
+                if (Cut(p, sizes, used, percent / 100f, count).Across.Count <= count)
+                {
+                    return (percent / 100f, count);
+                }
+            }
+
+            return (LeastScale, count);
+        }
 
         static float Room(PrintSettings p) => (p.Landscape ? Math.Max(p.Width, p.Height) : p.Width) - p.Left - p.Right;
     }

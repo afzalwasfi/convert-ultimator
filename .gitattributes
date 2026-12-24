@@ -4,3 +4,6 @@
 *.cab binary
 *.exe binary
 *.ttf binary
+*.doc binary
+*.xls binary
+*.ppt binary

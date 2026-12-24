@@ -233,6 +233,8 @@ internal sealed class SheetSizes
         }
 
         var merged = HasMerges(index);
+        var usual = _book.Styles[0].Font;
+        var scale = Math.Clamp(_sheet.DefaultHeight / CellWords.LineHeight(usual), 0.5f, 1);
         foreach (var cell in row.Cells)
         {
             if (cell.Kind == CellKind.Empty)
@@ -242,6 +244,9 @@ internal sealed class SheetSizes
 
             var style = _book.StyleAt(cell.Style);
             var line = CellWords.LineHeight(cell.Rich is { } rich && rich.Parts.Max(p => p.Look?.Size ?? 0) is var most && most > style.Font.Size ? style.Font with { Size = most } : style.Font);
+
+            // The usual height belongs to the usual font, also when that one isn't on this computer.
+            line = style.Font.Font == usual.Font ? line * scale : line;
             height = Math.Max(height, line);
             if (cell.Kind != CellKind.Text || (merged && Merge(index, cell.Column) is not null))
             {
@@ -261,7 +266,7 @@ internal sealed class SheetSizes
             else if (style.Wrap || style.Across is Across.Justify or Across.Distributed)
             {
                 var room = Width(cell.Column) - (2 * Pad) - (style.Indent * CellPainter.Indent);
-                if (cell.Text.Contains('\n') || cell.Text.Length * style.Font.Size * 0.4f > room)
+                if (cell.Text.Contains('\n') || cell.Text.Length * style.Font.Size > room)
                 {
                     height = Math.Max(height, CellWords.Lines(cell.Text, style.Font, Math.Max(1, room)).Count * line);
                 }
