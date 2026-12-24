@@ -257,7 +257,7 @@ internal sealed class OdpSlideReader
                 var place = Placed(element);
                 var (outline, flipX, flipY) = OdfForms.Custom(element.One("draw:enhanced-geometry"), place.Area.Size, HasText(element));
                 // LibreOffice writes the turn of mirrored shapes as if they were mirrored last.
-                var turn = flipX ^ flipY ? -place.Turn : place.Turn;
+                var turn = Mirrored(element, "horizontal") ^ Mirrored(element, "vertical") ? -place.Turn : place.Turn;
                 return Shape(element, master, place.Area, outline, true, element) with { Turn = turn, FlipX = flipX ^ place.FlipX, FlipY = flipY ^ place.FlipY };
             case "rect":
                 var round = Odf.Length(element.Get("draw:corner-radius")) ?? Odf.Length(element.Get("svg:rx")) ?? 0;
@@ -279,6 +279,8 @@ internal sealed class OdpSlideReader
                 return null;
         }
     }
+
+    private static bool Mirrored(XElement element, string way) => element.One("draw:enhanced-geometry").Get("draw:mirror-" + way) == "true";
 
     /// <summary>These angles are in whole degrees where others count tenths.</summary>
     private static string? Degrees(string? angle) => Odf.Number(angle) is not null ? angle + "deg" : angle;

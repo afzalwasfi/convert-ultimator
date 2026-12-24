@@ -120,7 +120,7 @@ internal sealed class OdfTexts(OdfStyles styles, OdfFacts facts)
         Inline(p, letters, look, pieces, null, ref gap, 0);
         Trim(pieces);
 
-        var end = LookOf(letters, look.Auto);
+        var end = LookOf([.. Last(p, look.Master).SelectMany(s => s.Parts("text-properties")), .. letters], look.Auto);
         var size = pieces.OfType<TextPiece>().Select(t => t.Look.Size).DefaultIfEmpty(end.Size).Max();
         float Room(string name) => Odf.Length(Get(name)) ?? ((Odf.Percent(Get(name)) ?? 0) * size);
         var (left, right, indent) = (Room("fo:margin-left"), Room("fo:margin-right"), Room("fo:text-indent"));
@@ -180,6 +180,10 @@ internal sealed class OdfTexts(OdfStyles styles, OdfFacts facts)
             List = sign,
         };
     }
+
+    /// <summary>The look of an empty paragraph is that of the empty span in it.</summary>
+    private IEnumerable<StyleChain> Last(XElement p, bool master) =>
+        p.Value.Length == 0 && p.All("text:span").LastOrDefault() is { } span ? [styles.Chain("text", span.Get("text:style-name"), master)] : [];
 
     /// <summary>The levels of a list, from its own style or that of the shape it stands in.</summary>
     private IEnumerable<XElement> Levels(InList list, OdfTextStyles look, StyleChain all)

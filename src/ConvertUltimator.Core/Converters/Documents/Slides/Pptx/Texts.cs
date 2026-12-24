@@ -250,7 +250,7 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
         {
             Font = _theme.Font(Kid("latin").Text("typeface")) ?? _theme.Font("+mn-lt") ?? FontBook.Default,
             Size = size,
-            Color = (link is null ? null : _theme.Named("hlink")) ?? color ?? _theme.Named("tx1") ?? SKColors.Black,
+            Color = (link is null || KeepsColor(own) ? null : _theme.Named("hlink")) ?? color ?? _theme.Named("tx1") ?? SKColors.Black,
             Bold = First("b") is "1" or "true",
             Italic = First("i") is "1" or "true",
             Underline = link is not null || First("u") is not (null or "none"),
@@ -262,6 +262,9 @@ internal sealed class Texts(Paints paints, SlideFacts facts)
             Link = link,
         };
     }
+
+    /// <summary>Newer files can say that a link has the colour of its text.</summary>
+    private static bool KeepsColor(XElement? own) => own.Kid("hlinkClick").Deep("hlinkClr").Text("val") == "tx";
 
     public string? Link(XElement? click, Part part)
     {

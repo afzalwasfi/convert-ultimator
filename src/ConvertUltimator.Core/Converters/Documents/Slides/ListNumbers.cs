@@ -30,6 +30,9 @@ internal static class ListNumbers
         return kind + (mark.Text.StartsWith('(') && mark.Text.EndsWith(')') ? "ParenBoth" : mark.Text.EndsWith(')') ? "ParenR" : mark.Text.EndsWith('.') || kind != "arabic" ? "Period" : "Plain");
     }
 
+    /// <summary>Whether a list that counts by itself would write this number, unlike "2.1.3".</summary>
+    public static bool Counts(ListMark mark) => mark.Ordered && mark.Number is >= 1 and <= 32767 && Write(TypeOf(mark), mark.Number).Text == mark.Text;
+
     public static string Write(NumberKind kind, int number) => kind switch
     {
         NumberKind.LowerLetter => Letters(number).ToLowerInvariant(),

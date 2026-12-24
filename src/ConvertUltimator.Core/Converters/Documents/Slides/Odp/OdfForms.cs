@@ -97,7 +97,7 @@ internal static class OdfForms
             ? Map(left + (x / parts[part * 2] * width), top + (y / parts[(part * 2) + 1] * height))
             : Map(x, y);
 
-        return new PathOutline(Paths(geometry.Get("draw:enhanced-path") ?? string.Empty, sums, size, Own)) { TextArea = text };
+        return new PathOutline(Paths(geometry.Get("drawooo:enhanced-path") ?? geometry.Get("draw:enhanced-path") ?? string.Empty, sums, size, Own)) { TextArea = text };
     }
 
     private static List<OutlinePath> Paths(string text, OdfSums sums, SKSize size, Func<int, double, double, SKPoint> map)
